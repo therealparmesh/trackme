@@ -49,9 +49,10 @@ struct TrackView: View {
             Button("Discard workout", role: .destructive) { trackAlert = .discard }
             Button("Stay paused", role: .cancel) {}
         } message: {
-            Text(tracker.hasMeaningfulWorkout
-                 ? "Recording is paused while you review."
-                 : "Record at least 20 meters to save this workout.")
+            Text(
+                tracker.hasMeaningfulWorkout
+                    ? "Recording is paused while you review."
+                    : "Record at least 20 meters to save this workout.")
         }
         .onChange(of: tracker.lastReadyLocation?.timestamp) {
             if tracker.state == .idle { followMapIfNeeded() }
@@ -114,7 +115,9 @@ struct TrackView: View {
                 .accessibilityLabel("Distance")
                 .accessibilityValue("\(MetricFormatter.distance(tracker.distance)) \(MetricFormatter.spokenUnit)")
 
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12))
+                let layout =
+                    typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 12))
                     : AnyLayout(HStackLayout())
                 layout {
                     MetricCell.time(tracker.elapsed)
@@ -159,7 +162,9 @@ struct TrackView: View {
                 StartWorkoutButton(tracker: tracker, action: startWorkout, openSettings: openLocationSettings)
             }
         case .tracking, .paused:
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8))
+            let layout =
+                typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 8))
                 : AnyLayout(HStackLayout(spacing: 10))
             layout {
                 Button(action: tracker.requiresLocationSettings ? openLocationSettings : togglePause) {
@@ -167,12 +172,12 @@ struct TrackView: View {
                         pauseTitle,
                         systemImage: tracker.canRecordLocation ? pauseIcon : "location.fill"
                     )
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 56)
-                        .background(TokyoTheme.raised)
-                        .foregroundStyle(TokyoTheme.primaryText)
-                        .clipShape(Capsule())
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 56)
+                    .background(TokyoTheme.raised)
+                    .foregroundStyle(TokyoTheme.primaryText)
+                    .clipShape(Capsule())
                 }
                 .disabled(tracker.isRequestingAuthorization)
 
@@ -194,7 +199,7 @@ struct TrackView: View {
     }
 }
 
-private extension TrackView {
+extension TrackView {
     private func recenterMap() {
         mapFollowsUser = true
         moveMapToCurrentFocus()
@@ -230,13 +235,15 @@ private extension TrackView {
         health.refreshAuthorizationStatus()
         var record: WorkoutRecord?
         do {
-            guard try tracker.finish(save: { snapshot in
-                let workout = try WorkoutRecord(snapshot: snapshot)
-                workout.needsHealthSync = !AppEnvironment.isUITest && autoSyncHealth && health.isConnected
-                modelContext.insert(workout)
-                try modelContext.save()
-                record = workout
-            }) != nil, let record else { return }
+            guard
+                try tracker.finish(save: { snapshot in
+                    let workout = try WorkoutRecord(snapshot: snapshot)
+                    workout.needsHealthSync = !AppEnvironment.isUITest && autoSyncHealth && health.isConnected
+                    modelContext.insert(workout)
+                    try modelContext.save()
+                    record = workout
+                }) != nil, let record
+            else { return }
 
             if record.needsHealthSync == true { health.sync(record, in: modelContext) }
             onWorkoutSaved()

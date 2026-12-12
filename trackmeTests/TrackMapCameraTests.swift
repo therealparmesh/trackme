@@ -1,5 +1,6 @@
 import CoreLocation
 import XCTest
+
 @testable import trackme
 
 final class TrackMapCameraTests: XCTestCase {

@@ -1,5 +1,6 @@
 import CoreLocation
 import XCTest
+
 @testable import trackme
 
 @MainActor
@@ -100,10 +101,11 @@ final class GPSContinuityTests: XCTestCase {
         let tracker = tracker()
         send(tracker, latitude: 41, seconds: 1)
         send(tracker, latitude: 41.000_1, seconds: 11)
-        tracker.processLocationUpdates([
-            location(latitude: 41.000_1, seconds: 11),
-            location(latitude: 41.001, seconds: 5)
-        ], receivedAt: start.addingTimeInterval(30))
+        tracker.processLocationUpdates(
+            [
+                location(latitude: 41.000_1, seconds: 11),
+                location(latitude: 41.001, seconds: 5)
+            ], receivedAt: start.addingTimeInterval(30))
 
         XCTAssertEqual(tracker.lastRawLocationUpdateAt, start.addingTimeInterval(11))
         XCTAssertEqual(tracker.route.count, 2)
@@ -114,10 +116,11 @@ final class GPSContinuityTests: XCTestCase {
     func testStaleContinuousBatchRecordsHistoryWithoutClaimingCurrentSignal() {
         let tracker = tracker()
         send(tracker, latitude: 41, seconds: 1)
-        tracker.processLocationUpdates([
-            location(latitude: 41.000_1, seconds: 11),
-            location(latitude: 41.000_2, seconds: 21)
-        ], receivedAt: start.addingTimeInterval(100))
+        tracker.processLocationUpdates(
+            [
+                location(latitude: 41.000_1, seconds: 11),
+                location(latitude: 41.000_2, seconds: 21)
+            ], receivedAt: start.addingTimeInterval(100))
 
         XCTAssertEqual(tracker.route.count, 3)
         XCTAssertGreaterThan(tracker.distance, 20)

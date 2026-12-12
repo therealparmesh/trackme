@@ -38,9 +38,10 @@ enum MetricFormatter {
     }
 
     static func spokenTime(_ seconds: TimeInterval) -> String {
-        Duration.seconds(seconds.rounded()).formatted(.units(
-            allowed: [.hours, .minutes, .seconds], width: .wide
-        ))
+        Duration.seconds(seconds.rounded()).formatted(
+            .units(
+                allowed: [.hours, .minutes, .seconds], width: .wide
+            ))
     }
 
     static func duration(_ interval: TimeInterval) -> String {

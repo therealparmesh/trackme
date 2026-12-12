@@ -1,5 +1,6 @@
 import CoreLocation
 import XCTest
+
 @testable import trackme
 
 final class WorkoutMetricsTests: XCTestCase {
@@ -121,8 +122,9 @@ extension WorkoutMetricsTests {
     func testElevationRequiresEnoughUsableSamplesAndRejectsEndpointSpike() {
         func profile(_ values: [Double]) -> [RoutePoint] {
             values.enumerated().map { index, value in
-                routePoint(latitude: 41, altitude: value, timestamp: Date(timeIntervalSince1970: Double(index) * 4),
-                           startsNewSegment: index == 0)
+                routePoint(
+                    latitude: 41, altitude: value, timestamp: Date(timeIntervalSince1970: Double(index) * 4),
+                    startsNewSegment: index == 0)
             }
         }
         XCTAssertFalse(ElevationGainCalculator.hasElevation(profile([100, 101])))

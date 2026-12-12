@@ -17,14 +17,16 @@ struct MetricCell: View {
     var spoken: String?
 
     static func time(_ seconds: TimeInterval) -> Self {
-        Self(label: "Active time", value: MetricFormatter.duration(seconds),
-             spoken: MetricFormatter.spokenTime(seconds))
+        Self(
+            label: "Active time", value: MetricFormatter.duration(seconds),
+            spoken: MetricFormatter.spokenTime(seconds))
     }
 
     static func pace(_ seconds: TimeInterval) -> Self {
         let unit = MetricFormatter.metric ? "kilometer" : "mile"
-        return Self(label: "Average pace", value: "\(MetricFormatter.pace(seconds)) /\(MetricFormatter.unit)",
-                    spoken: seconds > 0 ? "\(MetricFormatter.spokenTime(seconds)) per \(unit)" : "Unavailable")
+        return Self(
+            label: "Average pace", value: "\(MetricFormatter.pace(seconds)) /\(MetricFormatter.unit)",
+            spoken: seconds > 0 ? "\(MetricFormatter.spokenTime(seconds)) per \(unit)" : "Unavailable")
     }
 
     var body: some View {
@@ -115,15 +117,18 @@ struct WorkoutMetricsCard: View {
         VStack(alignment: .leading, spacing: 18) {
             SectionTitle(title: "Summary")
             LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: size.isAccessibilitySize ? 1 : 2),
+                columns: Array(
+                    repeating: GridItem(.flexible(), spacing: 16), count: size.isAccessibilitySize ? 1 : 2),
                 alignment: .leading,
                 spacing: 20
             ) {
-                MetricCell(label: "Distance", value: "\(MetricFormatter.distance(distance)) \(MetricFormatter.unit)")
+                MetricCell(
+                    label: "Distance", value: "\(MetricFormatter.distance(distance)) \(MetricFormatter.unit)")
                 MetricCell.time(duration)
                 MetricCell.pace(averagePace)
-                MetricCell(label: "Elevation gain",
-                           value: elevationGain.map(MetricFormatter.elevation) ?? "Unavailable")
+                MetricCell(
+                    label: "Elevation gain",
+                    value: elevationGain.map(MetricFormatter.elevation) ?? "Unavailable")
             }
         }
         .padding(20)

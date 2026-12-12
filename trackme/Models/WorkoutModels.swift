@@ -42,7 +42,8 @@ struct RoutePoint: Codable {
         altitude = location.altitude.isFinite ? location.altitude : 0
         self.timestamp = timestamp ?? location.timestamp
         horizontalAccuracy = location.horizontalAccuracy
-        verticalAccuracy = location.altitude.isFinite && location.verticalAccuracy.isFinite
+        verticalAccuracy =
+            location.altitude.isFinite && location.verticalAccuracy.isFinite
             ? location.verticalAccuracy : -1
         course = location.course.isFinite ? location.course : -1
         courseAccuracy = location.course.isFinite && location.courseAccuracy.isFinite ? location.courseAccuracy : -1
@@ -120,14 +121,17 @@ struct ActiveWorkoutDraft: Codable {
 
     var checkpoint: Date {
         // Older drafts stored elapsed time and the most recent measurement separately.
-        checkpointDate ?? max(startDate.addingTimeInterval(elapsed + pausedDuration),
-                              lastRawLocationUpdateAt ?? startDate)
+        checkpointDate
+            ?? max(
+                startDate.addingTimeInterval(elapsed + pausedDuration),
+                lastRawLocationUpdateAt ?? startDate)
     }
 
     func validate() throws {
         try route.validateCoordinates()
         guard (state == .paused) == (pausedAt != nil),
-              distance >= 0, elapsed >= 0, pausedDuration >= 0 else {
+            distance >= 0, elapsed >= 0, pausedDuration >= 0
+        else {
             throw CocoaError(.fileReadCorruptFile)
         }
         var previous = startDate

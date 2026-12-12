@@ -4,9 +4,9 @@ import SwiftUI
 
 enum AppEnvironment {
     #if DEBUG
-    static let isUITest = ProcessInfo.processInfo.environment["TRACKME_TEST_WORKOUT"] == "paused"
+        static let isUITest = ProcessInfo.processInfo.environment["TRACKME_TEST_WORKOUT"] == "paused"
     #else
-    static let isUITest = false
+        static let isUITest = false
     #endif
     static let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 }

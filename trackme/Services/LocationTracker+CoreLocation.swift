@@ -69,8 +69,9 @@ extension LocationTracker {
         for location in locations {
             let previous = lastRawLocationUpdateAt ?? lastAcceptedLocation?.timestamp
             guard GPSPointFilter.isValidSample(location, since: startDate, now: receivedAt),
-                  location.timestamp > (previous ?? .distantPast),
-                  location.timestamp >= (routeAnchorNotBefore ?? startDate) else { continue }
+                location.timestamp > (previous ?? .distantPast),
+                location.timestamp >= (routeAnchorNotBefore ?? startDate)
+            else { continue }
 
             // Decide route continuity from measurement time, even for delayed batches.
             if signalHasTimedOut(at: location.timestamp) {
@@ -158,7 +159,8 @@ extension LocationTracker {
         let latest = now.addingTimeInterval(GPSPointFilter.futureTimestampTolerance)
         let eligible = locations.filter { $0.timestamp <= latest }
         guard let readyLocation = eligible.max(by: { $0.timestamp < $1.timestamp }),
-              readyLocation.timestamp > (lastRawLocationUpdateAt ?? .distantPast) else { return }
+            readyLocation.timestamp > (lastRawLocationUpdateAt ?? .distantPast)
+        else { return }
         lastRawLocationUpdateAt = readyLocation.timestamp
         if GPSPointFilter.isReadyFix(readyLocation, now: now) {
             lastReadyLocation = readyLocation
@@ -218,7 +220,8 @@ extension LocationTracker {
                 return
             }
             guard !Task.isCancelled, let self, self.state == .idle,
-                  self.gpsStatus == .ready, !self.hasRecentReadyFix else { return }
+                self.gpsStatus == .ready, !self.hasRecentReadyFix
+            else { return }
             self.gpsStatus = .finding
         }
     }

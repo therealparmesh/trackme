@@ -1,5 +1,5 @@
-import HealthKit
 import CoreLocation
+import HealthKit
 import Observation
 import SwiftData
 
@@ -57,8 +57,9 @@ final class LiveHealthStoreClient: HealthStoreClient {
         }
 
         // Resume an interrupted export without adding another workout or repeating completed segments.
-        let routes = try await samples(of: HKSeriesType.workoutRoute(),
-                                       predicate: HKQuery.predicateForObjects(from: workout))
+        let routes = try await samples(
+            of: HKSeriesType.workoutRoute(),
+            predicate: HKQuery.predicateForObjects(from: workout))
         let segmentKey = "com.parmscript.trackme.segment"
         let completed = Set(routes.compactMap { $0.metadata?[segmentKey] as? String })
         for (index, locations) in segments.enumerated() {
@@ -226,7 +227,8 @@ final class HealthKitService {
 
     func refreshAuthorizationStatus() {
         let wasConnected = isConnected
-        isConnected = isAvailable && shareTypes.allSatisfy { client.authorizationStatus(for: $0) == .sharingAuthorized }
+        isConnected =
+            isAvailable && shareTypes.allSatisfy { client.authorizationStatus(for: $0) == .sharingAuthorized }
         if isConnected != wasConnected {
             authorizationMessage = nil
         }
@@ -249,7 +251,8 @@ final class HealthKitService {
             if isConnected {
                 authorizationMessage = nil
             } else {
-                authorizationMessage = "Allow workouts, routes and distance in Health settings to sync new workouts."
+                authorizationMessage =
+                    "Allow workouts, routes and distance in Health settings to sync new workouts."
             }
         } catch {
             authorizationMessage = "Apple Health could not be connected. Try again."
@@ -261,7 +264,8 @@ final class HealthKitService {
         let key = record.id
         refreshAuthorizationStatus()
         guard isConnected, record.needsHealthSync == true,
-              busyWorkoutIDs.insert(key).inserted else { return nil }
+            busyWorkoutIDs.insert(key).inserted
+        else { return nil }
         return Task {
             defer { busyWorkoutIDs.remove(key) }
             do {

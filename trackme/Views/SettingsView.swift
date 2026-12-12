@@ -15,8 +15,9 @@ struct SettingsView: View {
                     Button {
                         Task { await health.requestAccess() }
                     } label: {
-                        Label(health.isAvailable ? "Connect Apple Health" : "Apple Health unavailable",
-                              systemImage: "heart")
+                        Label(
+                            health.isAvailable ? "Connect Apple Health" : "Apple Health unavailable",
+                            systemImage: "heart")
                     }
                     .disabled(!health.isAvailable || health.isWorking)
                 }

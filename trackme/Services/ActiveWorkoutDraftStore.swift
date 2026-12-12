@@ -11,8 +11,10 @@ final class FileActiveWorkoutDraftStore: ActiveWorkoutDraftStoring {
     private let queue = DispatchQueue(label: "trackme.draft", qos: .utility)
     private let fileURL: URL
 
-    init(fileURL: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("ActiveWorkoutDraft.json")) {
+    init(
+        fileURL: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ActiveWorkoutDraft.json")
+    ) {
         self.fileURL = fileURL
     }
 
@@ -40,8 +42,9 @@ final class FileActiveWorkoutDraftStore: ActiveWorkoutDraftStoring {
 
     private func write(_ draft: ActiveWorkoutDraft) throws {
         let data = try JSONEncoder().encode(draft)
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
         try data.write(to: fileURL, options: .atomic)
     }
 

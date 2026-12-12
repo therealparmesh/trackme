@@ -194,7 +194,9 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
             storageWarning = nil
         } catch {
             if !saved && state == .tracking { pause() }
-            storageWarning = saved ? "Workout saved. Its recovery file could not be removed."
+            storageWarning =
+                saved
+                ? "Workout saved. Its recovery file could not be removed."
                 : "Could not discard the workout. Try again."
             if !saved { return }
         }
@@ -275,11 +277,6 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
         manager.allowsBackgroundLocationUpdates = false
         manager.showsBackgroundLocationIndicator = false
     }
-
-    static let locationAccessMessage =
-        "Allow location access while using trackme."
-    static let preciseLocationMessage =
-        "Turn on Precise Location for trackme."
 }
 
 extension LocationTracker {
@@ -309,7 +306,8 @@ extension LocationTracker {
         case .tracking:
             state = .tracking
             let checkpoint = draft.checkpoint
-            if !canRecordLocation || checkpoint > now || GPSPointFilter.signalTimedOut(since: checkpoint, now: now) {
+            let stale = GPSPointFilter.signalTimedOut(since: checkpoint, now: now)
+            if !canRecordLocation || checkpoint > now || stale {
                 recoveryMessage = "Recovered workout. Recording stopped at the last checkpoint."
                 pause(now: checkpoint)
                 return true
@@ -347,7 +345,8 @@ extension LocationTracker {
         lastReadyLocation = draft.lastReadyLocation?.location
         lastRawLocationUpdateAt = draft.lastRawLocationUpdateAt
         lastTrackingFixAt = draft.lastTrackingFixAt ?? draft.lastRawLocationUpdateAt
-        lastUsableLocationUpdateAt = draft.lastUsableLocationUpdateAt
+        lastUsableLocationUpdateAt =
+            draft.lastUsableLocationUpdateAt
             ?? lastAcceptedLocation?.timestamp ?? lastReadyLocation?.timestamp
         routeAnchorNotBefore = nil
         errorMessage = locationPermissionMessage

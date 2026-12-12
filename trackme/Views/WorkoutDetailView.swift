@@ -117,7 +117,8 @@ struct WorkoutDetailView: View {
         Task {
             defer { isDeleting = false }
             if includingHealth, !(await health.deleteWorkout(workout)) {
-                deleteErrorMessage = health.isConnected
+                deleteErrorMessage =
+                    health.isConnected
                     ? "Could not remove the workout from Apple Health. Your local copy is still saved."
                     : "Reconnect Apple Health to remove this workout from Health."
                 isShowingDeleteError = true
@@ -130,7 +131,9 @@ struct WorkoutDetailView: View {
                 dismiss()
             } catch {
                 modelContext.rollback()
-                deleteErrorMessage = includingHealth ? restoreAfterHealthDeletion()
+                deleteErrorMessage =
+                    includingHealth
+                    ? restoreAfterHealthDeletion()
                     : "The workout is still in your history. Try again."
                 isShowingDeleteError = true
             }

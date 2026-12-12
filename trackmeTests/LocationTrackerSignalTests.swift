@@ -1,5 +1,6 @@
 import CoreLocation
 import XCTest
+
 @testable import trackme
 
 @MainActor
@@ -13,7 +14,9 @@ final class LocationTrackerSignalTests: XCTestCase {
         tracker.startDate = sessionStart
         tracker.elapsed = 30
         tracker.distance = 42
-        tracker.route = [RoutePoint(location: location(latitude: 41, timestamp: sessionStart), startsNewSegment: true)]
+        tracker.route = [
+            RoutePoint(location: location(latitude: 41, timestamp: sessionStart), startsNewSegment: true)
+        ]
 
         tracker.prepareForWorkout()
 
@@ -147,7 +150,9 @@ extension LocationTrackerSignalTests {
         tracker.elapsed = 30
         tracker.distance = 19.99
         tracker.errorMessage = "Temporary"
-        tracker.route = [RoutePoint(location: location(latitude: 41, timestamp: sessionStart), startsNewSegment: true)]
+        tracker.route = [
+            RoutePoint(location: location(latitude: 41, timestamp: sessionStart), startsNewSegment: true)
+        ]
 
         tracker.saveActiveDraft()
         tracker.discard()

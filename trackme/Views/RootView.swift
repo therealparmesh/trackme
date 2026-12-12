@@ -1,18 +1,18 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var context
     @State private var tracker: LocationTracker = {
         #if DEBUG
-        if AppEnvironment.isUITest {
-            do {
-                return LocationTracker(activeDraftStore: try AppEnvironment.testDraftStore())
-            } catch {
-                fatalError("Cannot set up test workout: \(error)")
+            if AppEnvironment.isUITest {
+                do {
+                    return LocationTracker(activeDraftStore: try AppEnvironment.testDraftStore())
+                } catch {
+                    fatalError("Cannot set up test workout: \(error)")
+                }
             }
-        }
         #endif
         return LocationTracker()
     }()
@@ -62,7 +62,9 @@ struct RootView: View {
                 restore()
             }
         } message: {
-            Text("Your last workout could not be opened. Retry before starting a new one, or discard it permanently.")
+            Text(
+                "Your last workout could not be opened. Retry before starting a new one, or discard it permanently."
+            )
         }
     }
 

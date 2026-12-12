@@ -145,14 +145,17 @@ struct InsightsView: View {
         let records = workouts.filter { (cutoff...now).contains($0.startDate) }
         let grouped = Dictionary(grouping: records) { range.bucketStart(for: $0.startDate, calendar: calendar) }
         let points = range.bucketStarts(relativeTo: now, calendar: calendar).map { date in
-            DistancePoint(date: date, label: range.axisLabel(for: max(date, cutoff)),
-                          distance: grouped[date, default: []].reduce(0) { $0 + $1.distance })
+            DistancePoint(
+                date: date, label: range.axisLabel(for: max(date, cutoff)),
+                distance: grouped[date, default: []].reduce(0) { $0 + $1.distance })
         }
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout())
         return VStack(alignment: .leading, spacing: 16) {
-            Text(cutoff.formatted(date: .abbreviated, time: .omitted) + " – " +
-                 now.formatted(date: .abbreviated, time: .omitted))
-                .font(.subheadline).foregroundStyle(TokyoTheme.secondaryText)
+            Text(
+                cutoff.formatted(date: .abbreviated, time: .omitted) + " – "
+                    + now.formatted(date: .abbreviated, time: .omitted)
+            )
+            .font(.subheadline).foregroundStyle(TokyoTheme.secondaryText)
             if records.isEmpty {
                 Text("No workouts in this period. Choose a longer range or browse all workouts below.")
             } else {
@@ -164,10 +167,12 @@ struct InsightsView: View {
                 }
                 SectionTitle(title: range.chartTitle)
                 Chart(points) { point in
-                    BarMark(x: .value("Period", point.label),
-                            y: .value(MetricFormatter.unit, point.distance / MetricFormatter.metersPerUnit))
-                        .foregroundStyle(TokyoTheme.cyan)
-                        .cornerRadius(3)
+                    BarMark(
+                        x: .value("Period", point.label),
+                        y: .value(MetricFormatter.unit, point.distance / MetricFormatter.metersPerUnit)
+                    )
+                    .foregroundStyle(TokyoTheme.cyan)
+                    .cornerRadius(3)
                 }
                 .chartYAxis { AxisMarks(position: .leading) }
                 .frame(height: 160)
@@ -191,7 +196,9 @@ private struct WorkoutRow: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
+        let layout =
+            size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading))
             : AnyLayout(HStackLayout(spacing: 14))
         layout {
             Image(systemName: workout.activity.systemImage)

@@ -101,8 +101,8 @@ enum ElevationGainCalculator {
         var values = samples.map(\.altitude)
         // Ignore an isolated endpoint jump when its two neighbors agree.
         for (end, next, third) in [(0, 1, 2), (values.count - 1, values.count - 2, values.count - 3)] {
-            if abs(values[next] - values[third]) < minimumClimb,
-               abs(values[end] - values[next]) >= minimumClimb {
+            let neighborsAgree = abs(values[next] - values[third]) < minimumClimb
+            if neighborsAgree && abs(values[end] - values[next]) >= minimumClimb {
                 values[end] = values[next]
             }
         }

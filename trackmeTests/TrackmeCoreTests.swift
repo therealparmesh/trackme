@@ -2,6 +2,7 @@ import CoreLocation
 import HealthKit
 import SwiftData
 import XCTest
+
 @testable import trackme
 
 final class TrackmeCoreTests: XCTestCase {
@@ -10,7 +11,8 @@ final class TrackmeCoreTests: XCTestCase {
         let expected = metric ? 5.0 : 3.11
         XCTAssertEqual(MetricFormatter.unit, metric ? "km" : "mi")
         XCTAssertEqual(MetricFormatter.distance(5_000), expected.formatted(.number.precision(.fractionLength(2))))
-        XCTAssertEqual(MetricFormatter.averagePace(1_500, distance: 5_000), metric ? 300 : 482.8032, accuracy: 0.001)
+        XCTAssertEqual(
+            MetricFormatter.averagePace(1_500, distance: 5_000), metric ? 300 : 482.8032, accuracy: 0.001)
     }
 
     func testDurationFormatting() {
@@ -79,9 +81,11 @@ final class TrackmeCoreTests: XCTestCase {
         let client = FakeHealthStoreClient()
         let service = HealthKitService(client: client)
         await service.requestAccess()
-        XCTAssertEqual(client.requestedTypes, [
-            HKObjectType.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.distanceWalkingRunning)
-        ])
+        XCTAssertEqual(
+            client.requestedTypes,
+            [
+                HKObjectType.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.distanceWalkingRunning)
+            ])
         XCTAssertTrue(service.isConnected)
         client.deniedType = HKSeriesType.workoutRoute()
         service.refreshAuthorizationStatus()
@@ -189,12 +193,14 @@ final class TrackmeCoreTests: XCTestCase {
     func testInsightRangesIncludeCurrentPeriod() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
-        let date = try XCTUnwrap(calendar.date(from: DateComponents(
-            year: 2026,
-            month: 6,
-            day: 14,
-            hour: 12
-        )))
+        let date = try XCTUnwrap(
+            calendar.date(
+                from: DateComponents(
+                    year: 2026,
+                    month: 6,
+                    day: 14,
+                    hour: 12
+                )))
 
         XCTAssertEqual(
             InsightsView.Range.week.cutoffDate(relativeTo: date, calendar: calendar),
@@ -214,12 +220,14 @@ final class TrackmeCoreTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
         calendar.firstWeekday = 1
-        let date = try XCTUnwrap(calendar.date(from: DateComponents(
-            year: 2026,
-            month: 6,
-            day: 14,
-            hour: 12
-        )))
+        let date = try XCTUnwrap(
+            calendar.date(
+                from: DateComponents(
+                    year: 2026,
+                    month: 6,
+                    day: 14,
+                    hour: 12
+                )))
 
         let week = InsightsView.Range.week.bucketStarts(relativeTo: date, calendar: calendar)
         let month = InsightsView.Range.month.bucketStarts(relativeTo: date, calendar: calendar)
@@ -255,10 +263,12 @@ final class TrackmeCoreTests: XCTestCase {
             distance: 111,
             elevationGain: 2,
             route: [
-                RoutePoint(location: CLLocation(latitude: 41, longitude: -87),
-                           startsNewSegment: true, timestamp: start),
-                RoutePoint(location: CLLocation(latitude: 41.001, longitude: -87),
-                           startsNewSegment: false, timestamp: start.addingTimeInterval(30))
+                RoutePoint(
+                    location: CLLocation(latitude: 41, longitude: -87),
+                    startsNewSegment: true, timestamp: start),
+                RoutePoint(
+                    location: CLLocation(latitude: 41.001, longitude: -87),
+                    startsNewSegment: false, timestamp: start.addingTimeInterval(30))
             ],
             pauses: [WorkoutPause(startDate: start.addingTimeInterval(30), endDate: start.addingTimeInterval(50))]
         )

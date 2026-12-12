@@ -5,6 +5,11 @@ enum GPSStatus: Equatable {
 }
 
 extension LocationTracker {
+    static let locationAccessMessage =
+        "Allow location access while using trackme."
+    static let preciseLocationMessage =
+        "Turn on Precise Location for trackme."
+
     var recoveredSignal: GPSStatus {
         guard lastAcceptedLocation != nil else { return .finding }
         guard let lastReadyLocation else { return .weak }
