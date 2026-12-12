@@ -5,8 +5,8 @@
 - App Store name: trackme: walk & run
 - On-device name: trackme
 - Bundle ID: com.parmscript.trackme
-- Version: 1.0.8
-- Build: 24
+- Version: 1.0.9
+- Build: 27
 - Primary category: Health & Fitness
 - Subtitle: Walk and run tracker
 
@@ -32,7 +32,7 @@ trackme keeps the experience focused:
 - Apple Health support
 - Private, on-device workout history
 
-## What's New (draft for the next release)
+## What's New
 
 Review a workout before saving, browse all previous walks and runs, and
 retry interrupted Apple Health sync. This update also improves recovery,
@@ -45,8 +45,7 @@ walk,run,GPS,route,mileage,pace,elevation,workout,fitness,tracker
 
 ## Screenshots
 
-The images in `app-store-screenshots/` show the previous interface.
-Capture the current screens before submission in this order.
+Use the iPhone images in `app-store-screenshots/` in this order.
 
 1. Track
 2. History
