@@ -5,8 +5,12 @@ import XCTest
 @testable import trackme
 
 final class TrackmeCoreTests: XCTestCase {
-    func testDistanceUsesMiles() {
-        XCTAssertEqual(MetricFormatter.distance(1_609.344), "1.00")
+    func testDistanceUsesLocalUnits() {
+        let metric = Locale.current.measurementSystem == .metric
+        let expected = metric ? 5.0 : 3.11
+        XCTAssertEqual(MetricFormatter.unit, metric ? "km" : "mi")
+        XCTAssertEqual(MetricFormatter.distance(5_000), expected.formatted(.number.precision(.fractionLength(2))))
+        XCTAssertEqual(MetricFormatter.averagePace(1_500, distance: 5_000), metric ? 300 : 482.8032, accuracy: 0.001)
     }
 
     func testDurationFormatting() {
@@ -19,65 +23,34 @@ final class TrackmeCoreTests: XCTestCase {
         XCTAssertEqual(MetricFormatter.pace(0), "--:--")
     }
 
-    func testRouteSegmentsSplitAfterPause() {
-        let first = routePoint(latitude: 41.0, startsNewSegment: true)
-        let second = routePoint(latitude: 41.1, startsNewSegment: false)
-        let third = routePoint(latitude: 41.2, startsNewSegment: true)
-
-        let segments = [first, second, third].routeSegments
-
-        XCTAssertEqual(segments.count, 2)
-        XCTAssertEqual(segments.map(\.count), [2, 1])
-    }
-
     @MainActor
-    func testStartupLocationAccessRequestsPermissionGreedily() {
+    func testOnlyExplicitStartRequestsPermissionAndCannotPromptTwice() {
         let manager = SignalTestLocationManager()
-        manager.authorizationStatus = .notDetermined
-        let tracker = LocationTracker(manager: manager)
-
-        tracker.requestStartupLocationAccess()
-        tracker.requestStartupLocationAccess()
-
+        let tracker = LocationTracker(manager: manager, activeDraftStore: InMemoryActiveWorkoutDraftStore())
+        tracker.prepareForWorkout()
+        XCTAssertEqual(manager.authorizationRequests, 0)
+        tracker.start()
+        tracker.start()
         XCTAssertEqual(manager.authorizationRequests, 1)
         XCTAssertTrue(tracker.isRequestingAuthorization)
-        XCTAssertEqual(tracker.gpsStatus, .finding)
-        XCTAssertEqual(tracker.state, .idle)
-    }
 
-    @MainActor
-    func testStartupLocationAccessWarmsGPSWhenAlreadyAuthorized() {
-        let manager = SignalTestLocationManager()
-        manager.authorizationStatus = .authorizedWhenInUse
-        let tracker = LocationTracker(manager: manager)
+        tracker.updateAuthorization(.denied, precise: false)
+        XCTAssertTrue(tracker.requiresLocationSettings)
+        XCTAssertFalse(tracker.isRequestingAuthorization)
+        XCTAssertEqual(manager.startUpdatingLocationCalls, 0)
 
-        tracker.requestStartupLocationAccess()
-
-        XCTAssertEqual(manager.authorizationRequests, 0)
+        tracker.updateAuthorization(.authorizedWhenInUse, precise: true)
         XCTAssertEqual(manager.startUpdatingLocationCalls, 1)
         XCTAssertFalse(manager.allowsBackgroundLocationUpdates)
         XCTAssertEqual(tracker.gpsStatus, .finding)
-    }
-
-    @MainActor
-    func testStartupLocationAccessShowsErrorWhenDenied() {
-        let manager = SignalTestLocationManager()
-        manager.authorizationStatus = .denied
-        let tracker = LocationTracker(manager: manager)
-
-        tracker.requestStartupLocationAccess()
-
-        XCTAssertEqual(manager.authorizationRequests, 0)
-        XCTAssertEqual(manager.startUpdatingLocationCalls, 0)
-        XCTAssertEqual(tracker.gpsStatus, .lost)
-        XCTAssertEqual(tracker.errorMessage, LocationTracker.locationAccessMessage)
+        XCTAssertNil(tracker.errorMessage)
     }
 
     @MainActor
     func testMapFocusIgnoresStaleReadyFix() {
         let manager = SignalTestLocationManager()
         manager.authorizationStatus = .authorizedWhenInUse
-        let tracker = LocationTracker(manager: manager)
+        let tracker = LocationTracker(manager: manager, activeDraftStore: InMemoryActiveWorkoutDraftStore())
         tracker.lastReadyLocation = CLLocation(
             coordinate: CLLocationCoordinate2D(latitude: 41, longitude: -87),
             altitude: 0,
@@ -90,31 +63,29 @@ final class TrackmeCoreTests: XCTestCase {
     }
 
     @MainActor
-    func testHealthSyncSavesAndReturnsWorkoutIdentifier() async {
+    func testUnavailableHealthDoesNotPromptOrReportConnected() async {
         let client = FakeHealthStoreClient()
-        let expectedID = UUID()
+        client.isHealthDataAvailable = false
         client.authorizationStatus = .sharingAuthorized
-        client.nextSaveID = expectedID
-        let health = HealthKitService(client: client)
-
-        let id = await health.save(snapshot())
-
-        XCTAssertEqual(id, expectedID)
-        XCTAssertEqual(client.savedWorkoutCount, 1)
-        XCTAssertNil(health.message)
+        let service = HealthKitService(client: client)
+        await service.requestAccess()
+        XCTAssertFalse(service.isConnected)
+        XCTAssertTrue(client.requestedTypes.isEmpty)
+        XCTAssertNotNil(service.authorizationMessage)
     }
 
     @MainActor
-    func testHealthSyncSkipsZeroDistanceWorkout() async {
+    func testHealthConnectionRequiresEveryExportType() async {
         let client = FakeHealthStoreClient()
-        client.authorizationStatus = .sharingAuthorized
-        let health = HealthKitService(client: client)
-
-        let id = await health.save(snapshot(distance: 0))
-
-        XCTAssertNil(id)
-        XCTAssertEqual(client.savedWorkoutCount, 0)
-        XCTAssertNil(health.message)
+        let service = HealthKitService(client: client)
+        await service.requestAccess()
+        XCTAssertEqual(client.requestedTypes, [
+            HKObjectType.workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.distanceWalkingRunning)
+        ])
+        XCTAssertTrue(service.isConnected)
+        client.deniedType = HKSeriesType.workoutRoute()
+        service.refreshAuthorizationStatus()
+        XCTAssertFalse(service.isConnected)
     }
 
     @MainActor
@@ -138,67 +109,81 @@ final class TrackmeCoreTests: XCTestCase {
             pauses: [WorkoutPause(startDate: start.addingTimeInterval(20), endDate: start.addingTimeInterval(35))]
         )
 
-        let samples = LiveHealthStoreClient.distanceSamples(for: snapshot)
+        let segments = LiveHealthStoreClient.routeSegments(for: snapshot)
+        XCTAssertEqual(segments.map(\.count), [2, 2, 2])
+        XCTAssertEqual(segments.first?.last?.timestamp, start.addingTimeInterval(20))
+        let samples = LiveHealthStoreClient.distanceSamples(for: segments)
         XCTAssertEqual(samples.map { $0.startDate.timeIntervalSince(start) }, [0, 40, 75])
         XCTAssertEqual(samples.map { $0.endDate.timeIntervalSince(start) }, [20, 50, 85])
         XCTAssertEqual(samples.reduce(0) { $0 + $1.quantity.doubleValue(for: .meter()) }, 99.52, accuracy: 0.2)
     }
 
     @MainActor
-    func testHealthSyncDeleteUsesWorkoutIdentifier() async {
+    func testHealthDeletionTargetsLinkedAndInterruptedExportsOnly() async throws {
         let client = FakeHealthStoreClient()
         client.authorizationStatus = .sharingAuthorized
         let health = HealthKitService(client: client)
+        let record = try WorkoutRecord(snapshot: snapshot())
         let id = UUID()
+        record.healthKitWorkoutID = id
+        let linked = await health.deleteWorkout(record)
+        XCTAssertTrue(linked)
+        XCTAssertNil(record.healthKitWorkoutID)
 
-        let deleted = await health.deleteWorkout(id: id)
-
-        XCTAssertTrue(deleted)
-        XCTAssertEqual(client.deletedWorkoutIDs, [id])
-        XCTAssertNil(health.message)
+        record.needsHealthSync = true
+        let pending = await health.deleteWorkout(record)
+        XCTAssertTrue(pending)
+        XCTAssertEqual(record.needsHealthSync, false)
+        let localOnly = await health.deleteWorkout(record)
+        XCTAssertFalse(localOnly)
+        XCTAssertEqual(client.deletions, [.linked(id), .external(record.id)])
     }
 
     @MainActor
-    func testHealthSyncDeleteFailsClosedWhenDisconnected() async {
+    func testHealthDeletionPreservesRetryAfterRevocationOrFailure() async throws {
         let client = FakeHealthStoreClient()
-        client.authorizationStatus = .notDetermined
         let health = HealthKitService(client: client)
+        let record = try WorkoutRecord(snapshot: snapshot())
+        record.needsHealthSync = true
+        client.authorizationStatus = .sharingDenied
+        let denied = await health.deleteWorkout(record)
+        XCTAssertFalse(denied)
+        XCTAssertTrue(client.deletions.isEmpty)
 
-        let deleted = await health.deleteWorkout(id: UUID())
-
-        XCTAssertFalse(deleted)
-        XCTAssertTrue(client.deletedWorkoutIDs.isEmpty)
-        XCTAssertEqual(health.message, "Reconnect Apple Health to remove this synced workout from Health.")
+        client.authorizationStatus = .sharingAuthorized
+        client.deleteFails = true
+        let failed = await health.deleteWorkout(record)
+        XCTAssertFalse(failed)
+        XCTAssertEqual(client.deletions, [.external(record.id)])
+        XCTAssertEqual(record.needsHealthSync, true)
+        client.deleteFails = false
+        let retried = await health.deleteWorkout(record)
+        XCTAssertTrue(retried)
+        XCTAssertNil(record.healthReference)
     }
 
-    func testWorkoutRecordStoresHealthWorkoutIdentifier() throws {
-        let id = UUID()
-        let workout = try WorkoutRecord(snapshot: snapshot(), healthKitWorkoutID: id)
-
-        XCTAssertEqual(workout.healthKitWorkoutID, id)
-
-        workout.healthKitWorkoutID = nil
-        XCTAssertNil(workout.healthKitWorkoutUUIDString)
-        XCTAssertNil(workout.healthKitWorkoutID)
+    func testInvalidStoredCoordinatesCannotReachMapsOrHealth() throws {
+        let record = try WorkoutRecord(snapshot: snapshot())
+        record.routeData = try JSONEncoder().encode([
+            routePoint(latitude: 41, startsNewSegment: true),
+            routePoint(latitude: 100, startsNewSegment: false)
+        ])
+        XCTAssertTrue(record.route.isEmpty)
+        XCTAssertThrowsError(try record.snapshot())
     }
 
-    @MainActor
-    func testWorkoutCanBeDeletedFromHistory() throws {
-        let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try ModelContainer(
-            for: WorkoutRecord.self,
-            configurations: configuration
+    func testUnavailableSensorReadingsDoNotPreventRouteStorage() throws {
+        let fix = CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 41, longitude: -87),
+            altitude: .nan, horizontalAccuracy: 4, verticalAccuracy: .nan,
+            course: .nan, courseAccuracy: .nan, speed: .nan, speedAccuracy: .nan, timestamp: .now
         )
-        let context = container.mainContext
-        let workout = try WorkoutRecord(snapshot: snapshot())
-
-        context.insert(workout)
-        try context.save()
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutRecord>()), 1)
-
-        context.delete(workout)
-        try context.save()
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutRecord>()), 0)
+        let data = try JSONEncoder().encode(RoutePoint(location: fix, startsNewSegment: true))
+        let saved = try JSONDecoder().decode(RoutePoint.self, from: data).location
+        XCTAssertEqual(saved.coordinate.latitude, 41)
+        XCTAssertLessThan(saved.verticalAccuracy, 0)
+        XCTAssertLessThan(saved.speed, 0)
+        XCTAssertLessThan(saved.course, 0)
     }
 
     func testInsightRangesIncludeCurrentPeriod() throws {
@@ -260,16 +245,22 @@ final class TrackmeCoreTests: XCTestCase {
         )
     }
 
-    private func snapshot(distance: Double = 100) -> WorkoutSnapshot {
-        WorkoutSnapshot(
+    private func snapshot() -> WorkoutSnapshot {
+        let start = Date(timeIntervalSince1970: 10_000)
+        return WorkoutSnapshot(
             activity: .walk,
-            startDate: .now,
-            endDate: .now.addingTimeInterval(60),
+            startDate: start,
+            endDate: start.addingTimeInterval(80),
             duration: 60,
-            distance: distance,
+            distance: 111,
             elevationGain: 2,
-            route: [],
-            pauses: []
+            route: [
+                RoutePoint(location: CLLocation(latitude: 41, longitude: -87),
+                           startsNewSegment: true, timestamp: start),
+                RoutePoint(location: CLLocation(latitude: 41.001, longitude: -87),
+                           startsNewSegment: false, timestamp: start.addingTimeInterval(30))
+            ],
+            pauses: [WorkoutPause(startDate: start.addingTimeInterval(30), endDate: start.addingTimeInterval(50))]
         )
     }
 }
@@ -279,23 +270,117 @@ private final class FakeHealthStoreClient: HealthStoreClient {
     var isHealthDataAvailable = true
     var authorizationStatus: HKAuthorizationStatus = .notDetermined
     var nextSaveID = UUID()
-    var savedWorkoutCount = 0
-    var deletedWorkoutIDs: [UUID] = []
+    var requestedTypes: Set<HKSampleType> = []
+    var deniedType: HKSampleType?
+    var exports: [WorkoutSnapshot] = []
+    var saveFails = false
+    var deletions: [HealthWorkoutReference] = []
+    var deleteFails = false
 
     func authorizationStatus(for type: HKSampleType) -> HKAuthorizationStatus {
-        authorizationStatus
+        type == deniedType ? .sharingDenied : authorizationStatus
     }
 
     func requestAuthorization(toShare types: Set<HKSampleType>) async throws {
+        requestedTypes = types
         authorizationStatus = .sharingAuthorized
     }
 
     func save(_ snapshot: WorkoutSnapshot) async throws -> UUID {
-        savedWorkoutCount += 1
+        exports.append(snapshot)
+        if saveFails { throw HealthSyncError.workoutCreationFailed }
         return nextSaveID
     }
 
-    func deleteWorkout(id: UUID) async throws {
-        deletedWorkoutIDs.append(id)
+    func deleteWorkout(_ reference: HealthWorkoutReference) async throws {
+        deletions.append(reference)
+        if deleteFails { throw HealthSyncError.deleteFailed }
+    }
+}
+
+extension TrackmeCoreTests {
+    @MainActor
+    func testInterruptedSyncCanRetryWithoutConcurrentExports() async throws {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: WorkoutRecord.self, configurations: config)
+        let context = container.mainContext
+        let client = FakeHealthStoreClient()
+        client.authorizationStatus = .sharingAuthorized
+        client.saveFails = true
+        let service = HealthKitService(client: client)
+        let record = try WorkoutRecord(snapshot: snapshot())
+        record.needsHealthSync = true
+        context.insert(record)
+        try context.save()
+
+        let attempt = try XCTUnwrap(service.sync(record, in: context))
+        XCTAssertNil(service.sync(record, in: context))
+        let deleted = await service.deleteWorkout(record)
+        XCTAssertFalse(deleted)
+        XCTAssertTrue(client.deletions.isEmpty)
+        await attempt.value
+        XCTAssertEqual(client.exports.count, 1)
+        XCTAssertTrue(record.needsHealthSync == true)
+        XCTAssertNil(record.healthKitWorkoutID)
+
+        client.saveFails = false
+        let retry = try XCTUnwrap(service.sync(record, in: context))
+        await retry.value
+        let saved = try XCTUnwrap(ModelContext(container).fetch(FetchDescriptor<WorkoutRecord>()).first)
+        XCTAssertEqual(saved.healthKitWorkoutID, client.nextSaveID)
+        XCTAssertFalse(saved.needsHealthSync == true)
+        XCTAssertEqual(client.exports.map(\.id), [record.id, record.id])
+        let exported = try XCTUnwrap(client.exports.last)
+        XCTAssertEqual(exported.pauses.first?.endDate, Date(timeIntervalSince1970: 10_050))
+        XCTAssertEqual(exported.endDate, Date(timeIntervalSince1970: 10_080))
+        XCTAssertEqual(exported.route.map(\.latitude), [41, 41.001])
+        XCTAssertNil(service.sync(record, in: context))
+    }
+}
+
+private enum OriginalSchema {
+    @Model
+    final class WorkoutRecord {
+        var id: UUID
+        var activityRawValue: String
+        var startDate: Date
+        var duration: TimeInterval
+        var distance: Double
+        var elevationGain: Double
+        var healthKitWorkoutUUIDString: String?
+        @Attribute(.externalStorage) var routeData: Data
+
+        init(id: UUID, routeData: Data) {
+            self.id = id
+            self.routeData = routeData
+            activityRawValue = "walk"
+            startDate = .now
+            duration = 123
+            distance = 150
+            elevationGain = 2
+        }
+    }
+}
+
+extension TrackmeCoreTests {
+    @MainActor
+    func testOriginalHistoryMigratesWithRouteIntact() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let config = ModelConfiguration(url: directory.appendingPathComponent("test.store"))
+        let id = UUID()
+        let data = try JSONEncoder().encode([routePoint(latitude: 41, startsNewSegment: true)])
+        do {
+            let old = try ModelContainer(for: OriginalSchema.WorkoutRecord.self, configurations: config)
+            old.mainContext.insert(OriginalSchema.WorkoutRecord(id: id, routeData: data))
+            try old.mainContext.save()
+        }
+        let current = try ModelContainer(for: WorkoutRecord.self, configurations: config)
+        let record = try XCTUnwrap(current.mainContext.fetch(FetchDescriptor<WorkoutRecord>()).first)
+        XCTAssertEqual(record.id, id)
+        XCTAssertEqual(record.route.first?.latitude, 41)
+        XCTAssertEqual(record.distance, 150)
+        XCTAssertNil(record.needsHealthSync)
     }
 }

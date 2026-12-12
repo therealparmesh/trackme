@@ -30,19 +30,25 @@ final class SignalTestLocationManager: LocationManagerClient {
 
 final class InMemoryActiveWorkoutDraftStore: ActiveWorkoutDraftStoring {
     var draft: ActiveWorkoutDraft?
-    var didClear = false
+    var failClear = false
+    var failSave = false
 
     func load() -> ActiveWorkoutDraft? {
         draft
     }
 
-    func save(_ draft: ActiveWorkoutDraft) {
+    func save(_ draft: ActiveWorkoutDraft) throws {
+        if failSave { throw CocoaError(.fileWriteOutOfSpace) }
         self.draft = draft
-        didClear = false
     }
 
-    func clear() {
+    func checkpoint(_ draft: ActiveWorkoutDraft, completion: @escaping @MainActor (Bool) -> Void) {
+        let saved = (try? save(draft)) != nil
+        Task { @MainActor in completion(saved) }
+    }
+
+    func clear() throws {
+        if failClear { throw CocoaError(.fileWriteNoPermission) }
         draft = nil
-        didClear = true
     }
 }

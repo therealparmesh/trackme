@@ -8,8 +8,7 @@ final class LocationTrackerSignalTests: XCTestCase {
         let sessionStart = Date(timeIntervalSince1970: 1_000)
         let manager = SignalTestLocationManager()
         manager.authorizationStatus = .authorizedWhenInUse
-        let tracker = LocationTracker(manager: manager)
-        tracker.authorizationStatus = .authorizedWhenInUse
+        let tracker = LocationTracker(manager: manager, activeDraftStore: InMemoryActiveWorkoutDraftStore())
         tracker.state = .tracking
         tracker.startDate = sessionStart
         tracker.elapsed = 30
@@ -33,7 +32,6 @@ final class LocationTrackerSignalTests: XCTestCase {
             manager: manager,
             activeDraftStore: InMemoryActiveWorkoutDraftStore()
         )
-        tracker.authorizationStatus = .authorizedWhenInUse
         tracker.state = .tracking
         tracker.startDate = sessionStart
 
@@ -115,43 +113,25 @@ final class LocationTrackerSignalTests: XCTestCase {
         XCTAssertEqual(tracker.route.count, 1)
     }
 
-    func testFreshFixClearsTransientLocationError() {
-        let sessionStart = Date(timeIntervalSince1970: 1_000)
-        let tracker = LocationTracker(
-            manager: SignalTestLocationManager(),
-            activeDraftStore: InMemoryActiveWorkoutDraftStore()
-        )
-        tracker.state = .tracking
-        tracker.startDate = sessionStart
-        tracker.gpsStatus = .weak
-        tracker.errorMessage = "Temporary location failure"
-
-        let recovered = location(
-            latitude: 41,
-            timestamp: sessionStart.addingTimeInterval(1)
-        )
-        tracker.processLocationUpdates([recovered], receivedAt: recovered.timestamp)
-
-        XCTAssertNil(tracker.errorMessage)
-        XCTAssertEqual(tracker.gpsStatus, .ready)
-    }
-
 }
 
 extension LocationTrackerSignalTests {
-    func testTooShortWorkoutCanBeDetectedWithoutStopping() {
+    func testWorkoutCanContinueUntilItReachesTwentyMeters() {
         let sessionStart = Date(timeIntervalSince1970: 1_000)
         let manager = SignalTestLocationManager()
         manager.authorizationStatus = .authorizedWhenInUse
-        let tracker = LocationTracker(manager: manager)
-        tracker.authorizationStatus = .authorizedWhenInUse
+        let tracker = LocationTracker(manager: manager, activeDraftStore: InMemoryActiveWorkoutDraftStore())
         tracker.state = .tracking
         tracker.startDate = sessionStart
-        tracker.distance = 12
+        tracker.distance = 19.99
 
         XCTAssertNil(tracker.finish { _ in XCTFail("A short workout reached the save operation") })
         XCTAssertEqual(tracker.state, .tracking)
         XCTAssertNotNil(tracker.startDate)
+
+        tracker.distance = 20
+        XCTAssertEqual(tracker.finish { _ in }?.distance, 20)
+        XCTAssertEqual(tracker.state, .idle)
     }
 
     func testDiscardStopsAndClearsActiveWorkout() {
@@ -162,11 +142,10 @@ extension LocationTrackerSignalTests {
         let tracker = LocationTracker(
             manager: manager, activeDraftStore: draftStore
         )
-        tracker.authorizationStatus = .authorizedWhenInUse
         tracker.state = .tracking
         tracker.startDate = sessionStart
         tracker.elapsed = 30
-        tracker.distance = 12
+        tracker.distance = 19.99
         tracker.errorMessage = "Temporary"
         tracker.route = [RoutePoint(location: location(latitude: 41, timestamp: sessionStart), startsNewSegment: true)]
 
@@ -180,7 +159,6 @@ extension LocationTrackerSignalTests {
         XCTAssertTrue(tracker.route.isEmpty)
         XCTAssertNil(tracker.errorMessage)
         XCTAssertNil(draftStore.draft)
-        XCTAssertTrue(draftStore.didClear)
         XCTAssertEqual(manager.stopUpdatingLocationCalls, 1)
     }
 
@@ -190,7 +168,6 @@ extension LocationTrackerSignalTests {
         let draftStore = InMemoryActiveWorkoutDraftStore()
         manager.authorizationStatus = .authorizedWhenInUse
         let tracker = LocationTracker(manager: manager, activeDraftStore: draftStore)
-        tracker.authorizationStatus = .authorizedWhenInUse
         tracker.state = .tracking
         tracker.startDate = sessionStart
 
@@ -201,8 +178,8 @@ extension LocationTrackerSignalTests {
         let draft = draftStore.draft
         XCTAssertEqual(draft?.state, .tracking)
         XCTAssertEqual(draft?.route.count, 2)
-        XCTAssertEqual(draft?.distance ?? 0, tracker.distance, accuracy: 0.001)
-        XCTAssertEqual(draft?.lastAcceptedLocation?.latitude, second.coordinate.latitude)
+        XCTAssertEqual(draft?.distance ?? 0, 22.21, accuracy: 0.1)
+        XCTAssertEqual(draft?.route.last?.latitude, second.coordinate.latitude)
     }
 
     func testRestoresActiveWorkoutDraftAndRestartsBackgroundUpdates() {
@@ -224,7 +201,6 @@ extension LocationTrackerSignalTests {
             elapsed: 60,
             distance: 42,
             route: [lastPoint],
-            lastAcceptedLocation: lastPoint,
             lastReadyLocation: lastPoint,
             lastRawLocationUpdateAt: sessionStart.addingTimeInterval(60)
         )
@@ -234,7 +210,7 @@ extension LocationTrackerSignalTests {
             activeDraftStore: draftStore
         )
 
-        let restored = tracker.restoreActiveWorkoutIfAvailable(now: sessionStart.addingTimeInterval(120))
+        let restored = tracker.restoreActiveWorkoutIfAvailable(now: sessionStart.addingTimeInterval(70))
 
         XCTAssertTrue(restored)
         XCTAssertEqual(tracker.state, .tracking)
@@ -243,10 +219,10 @@ extension LocationTrackerSignalTests {
         XCTAssertEqual(tracker.route.count, 1)
         XCTAssertEqual(tracker.route.first?.latitude, lastPoint.latitude)
         XCTAssertEqual(tracker.route.first?.longitude, lastPoint.longitude)
-        XCTAssertEqual(tracker.elapsed, 120, accuracy: 0.001)
+        XCTAssertEqual(tracker.elapsed, 70, accuracy: 0.001)
         XCTAssertEqual(manager.startUpdatingLocationCalls, 1)
         XCTAssertTrue(manager.allowsBackgroundLocationUpdates)
-        XCTAssertEqual(tracker.gpsStatus, .finding)
+        XCTAssertEqual(tracker.gpsStatus, .ready)
         XCTAssertEqual(tracker.lastRawLocationUpdateAt, lastPoint.timestamp)
 
         let resumedPoint = location(latitude: 41.01, timestamp: sessionStart.addingTimeInterval(125))

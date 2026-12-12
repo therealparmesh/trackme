@@ -1,6 +1,7 @@
 included:
   - trackme
   - trackmeTests
+  - trackmeUITests
 
 excluded:
   - .derivedData-device

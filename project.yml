@@ -37,6 +37,7 @@ targets:
     scheme:
       testTargets:
         - trackmeTests
+        - trackmeUITests
   trackmeTests:
     type: bundle.unit-test
     platform: iOS
@@ -45,5 +46,16 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: trackme
+  trackmeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: trackmeUITests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: trackme
     dependencies:
       - target: trackme

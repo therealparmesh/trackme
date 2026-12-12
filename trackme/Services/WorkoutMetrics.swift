@@ -1,52 +1,22 @@
 import CoreLocation
 
-enum HorizontalDistanceCalculator {
-    static func distance(
-        from start: CLLocation,
-        to end: CLLocation
-    ) -> CLLocationDistance {
-        distance(from: start.coordinate, to: end.coordinate)
-    }
-
-    static func distance(
-        from start: CLLocationCoordinate2D,
-        to end: CLLocationCoordinate2D
-    ) -> CLLocationDistance {
-        let startLocation = CLLocation(
-            latitude: start.latitude,
-            longitude: start.longitude
-        )
-        let endLocation = CLLocation(
-            latitude: end.latitude,
-            longitude: end.longitude
-        )
-        return startLocation.distance(from: endLocation)
-    }
-}
-
 enum GPSPointFilter {
     private static let maximumReadyHorizontalAccuracy: CLLocationAccuracy = 25
     private static let maximumTrackingHorizontalAccuracy: CLLocationAccuracy = 50
-    // OutRun uses a 5 m spatial sampling interval; see GPS_REVIEW.md for the tradeoff.
-    private static let minimumRecordingDistance: CLLocationDistance = 5
     private static let signalTimeout: TimeInterval = 20
-    private static let readyFixLifetime: TimeInterval = 30
-    private static let futureTimestampTolerance: TimeInterval = 5
+    private static let readyFixLifetime: TimeInterval = 5
+    static let futureTimestampTolerance: TimeInterval = 5
 
-    static func shouldAccept(
-        _ location: CLLocation,
-        after previous: CLLocation?,
-        sessionStart: Date,
-        now: Date = .now
-    ) -> Bool {
-        guard isValidSample(location, since: sessionStart, now: now),
-              hasTrackingAccuracy(location) else {
-            return false
-        }
+    private static let maximumSampleSpacing: CLLocationDistance = 10
+    private static let maximumRunningSpeed: CLLocationSpeed = 10
 
-        guard let previous else { return true }
-        guard location.timestamp > previous.timestamp else { return false }
-        return HorizontalDistanceCalculator.distance(from: previous, to: location) >= minimumRecordingDistance
+    // The last recorded point can be up to one sampling interval behind the previous fix.
+    static func maximumDisplacement(after seconds: TimeInterval) -> CLLocationDistance {
+        maximumSampleSpacing + maximumRunningSpeed * seconds
+    }
+
+    static func samplingDistance(for fix: CLLocation) -> CLLocationDistance {
+        min(maximumSampleSpacing, max(5, fix.horizontalAccuracy))
     }
 
     static func isReadyFix(_ location: CLLocation, now: Date = .now) -> Bool {
@@ -63,10 +33,6 @@ enum GPSPointFilter {
         CLLocationCoordinate2DIsValid(location.coordinate)
             && location.horizontalAccuracy >= 0
             && location.horizontalAccuracy <= maximumReadyHorizontalAccuracy
-    }
-
-    static func isCurrentSignalSample(_ location: CLLocation, now: Date = .now) -> Bool {
-        isValidSample(location, since: now.addingTimeInterval(-signalTimeout), now: now)
     }
 
     static func hasTrackingAccuracy(_ location: CLLocation) -> Bool {
@@ -88,18 +54,9 @@ enum GPSPointFilter {
     }
 }
 
-enum WorkoutPathFilter {
-    private static let minimumMeaningfulDistance: CLLocationDistance = 20
-
-    static func isMeaningful(distance: CLLocationDistance) -> Bool {
-        distance >= minimumMeaningfulDistance
-    }
-}
-
 enum ElevationGainCalculator {
     private static let maximumVerticalAccuracy: CLLocationAccuracy = 20
     private static let minimumClimb: CLLocationDistance = 3
-    private static let reversalThreshold: CLLocationDistance = 3
 
     static func totalGain(from route: [RoutePoint]) -> CLLocationDistance {
         route.routeSegments.reduce(0) { gain, segment in
@@ -108,18 +65,16 @@ enum ElevationGainCalculator {
     }
 
     private static func gainForSegment(_ segment: [RoutePoint]) -> CLLocationDistance {
+        let samples = usableAltitudes(segment)
+        let altitudes = medianFilteredAltitudes(from: samples)
+        return gain(from: altitudes)
+    }
+
+    private static func usableAltitudes(_ segment: [RoutePoint]) -> [RoutePoint] {
         let accurateSamples = segment.filter {
             $0.verticalAccuracy >= 0 && $0.verticalAccuracy <= maximumVerticalAccuracy
         }
-        let samples = removingAltitudeSpikes(from: accurateSamples)
-        let altitudes = medianFilteredAltitudes(from: samples)
-        guard altitudes.count > 1 else { return 0 }
-
-        return gain(
-            from: altitudes,
-            minimumClimb: minimumClimb,
-            reversalThreshold: reversalThreshold
-        )
+        return removingAltitudeSpikes(from: accurateSamples)
     }
 
     private static func removingAltitudeSpikes(from samples: [RoutePoint]) -> [RoutePoint] {
@@ -135,51 +90,46 @@ enum ElevationGainCalculator {
         }
     }
 
-    private static func medianFilteredAltitudes(from samples: [RoutePoint]) -> [CLLocationDistance] {
-        guard samples.count > 2 else { return samples.map(\.altitude) }
-        return samples.indices.map { index in
-            if index == samples.startIndex || index == samples.index(before: samples.endIndex) {
-                return samples[index].altitude
-            }
-            let lowerBound = max(samples.startIndex, index - 2)
-            let upperBound = min(samples.index(before: samples.endIndex), index + 2)
-            let values = samples[lowerBound...upperBound].map(\.altitude).sorted()
-            return values[values.count / 2]
+    static func hasElevation(_ route: [RoutePoint]) -> Bool {
+        route.routeSegments.contains { segment in
+            usableAltitudes(segment).count >= 3
         }
     }
 
-    static func gain(
-        from altitudes: [CLLocationDistance],
-        minimumClimb: CLLocationDistance,
-        reversalThreshold: CLLocationDistance
-    ) -> CLLocationDistance {
-        guard let first = altitudes.first else { return 0 }
-        var lowPoint = first
-        var highPoint = first
-        var isClimbing = false
-        var gain: CLLocationDistance = 0
-
-        for altitude in altitudes.dropFirst() {
-            if isClimbing {
-                highPoint = max(highPoint, altitude)
-                if highPoint - altitude >= reversalThreshold {
-                    gain += max(0, highPoint - lowPoint)
-                    lowPoint = altitude
-                    highPoint = altitude
-                    isClimbing = false
-                }
-            } else {
-                lowPoint = min(lowPoint, altitude)
-                if altitude - lowPoint >= minimumClimb {
-                    highPoint = altitude
-                    isClimbing = true
-                }
+    private static func medianFilteredAltitudes(from samples: [RoutePoint]) -> [CLLocationDistance] {
+        guard samples.count >= 3 else { return [] }
+        var values = samples.map(\.altitude)
+        // Ignore an isolated endpoint jump when its two neighbors agree.
+        for (end, next, third) in [(0, 1, 2), (values.count - 1, values.count - 2, values.count - 3)] {
+            if abs(values[next] - values[third]) < minimumClimb,
+               abs(values[end] - values[next]) >= minimumClimb {
+                values[end] = values[next]
             }
         }
-
-        if isClimbing {
-            gain += max(0, highPoint - lowPoint)
+        return values.indices.map { index in
+            guard index > 0, index + 1 < values.count else { return values[index] }
+            let median = values[(index - 1)...(index + 1)].sorted()[1]
+            // Preserve a short peak when its prominence exceeds the reported uncertainty.
+            return abs(values[index] - median) > samples[index].verticalAccuracy ? values[index] : median
         }
-        return gain
+    }
+
+    private static func gain(from altitudes: [CLLocationDistance]) -> CLLocationDistance {
+        guard let first = altitudes.first else { return 0 }
+        var valley = first
+        var peak = first
+        var total = 0.0
+        for altitude in altitudes.dropFirst() {
+            if peak - altitude >= minimumClimb {
+                if peak - valley >= minimumClimb { total += peak - valley }
+                valley = altitude
+                peak = altitude
+            } else {
+                valley = min(valley, altitude)
+                peak = max(peak, altitude)
+            }
+        }
+        if peak - valley >= minimumClimb { total += peak - valley }
+        return total
     }
 }

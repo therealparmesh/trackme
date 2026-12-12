@@ -10,7 +10,7 @@ final class TrackMapCameraTests: XCTestCase {
 
         XCTAssertEqual(camera.centerCoordinate.latitude, location.coordinate.latitude, accuracy: 0.000_001)
         XCTAssertEqual(camera.centerCoordinate.longitude, location.coordinate.longitude, accuracy: 0.000_001)
-        XCTAssertEqual(camera.distance, TrackMapCamera.focusDistance, accuracy: 0.001)
+        XCTAssertEqual(camera.distance, 750, accuracy: 0.001)
         XCTAssertEqual(camera.heading, 0, accuracy: 0.001)
         XCTAssertEqual(camera.pitch, 0, accuracy: 0.001)
     }

@@ -1,54 +1,57 @@
 import Foundation
-import OSLog
 
 protocol ActiveWorkoutDraftStoring {
-    func load() -> ActiveWorkoutDraft?
-    func save(_ draft: ActiveWorkoutDraft)
-    func clear()
+    func load() throws -> ActiveWorkoutDraft?
+    func save(_ draft: ActiveWorkoutDraft) throws
+    func checkpoint(_ draft: ActiveWorkoutDraft, completion: @escaping @MainActor (Bool) -> Void)
+    func clear() throws
 }
 
 final class FileActiveWorkoutDraftStore: ActiveWorkoutDraftStoring {
-    private let logger = Logger(subsystem: "com.parmscript.trackme", category: "WorkoutDraft")
-    private let fileManager: FileManager
+    private let queue = DispatchQueue(label: "trackme.draft", qos: .utility)
     private let fileURL: URL
 
-    init(
-        fileManager: FileManager = .default,
-        fileURL: URL = FileActiveWorkoutDraftStore.defaultFileURL()
-    ) {
-        self.fileManager = fileManager
+    init(fileURL: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("ActiveWorkoutDraft.json")) {
         self.fileURL = fileURL
     }
 
-    func load() -> ActiveWorkoutDraft? {
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return try? JSONDecoder().decode(ActiveWorkoutDraft.self, from: data)
-    }
-
-    func save(_ draft: ActiveWorkoutDraft) {
-        do {
-            let data = try JSONEncoder().encode(draft)
-            try fileManager.createDirectory(
-                at: fileURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try data.write(to: fileURL, options: [.atomic])
-        } catch {
-            logger.error("Unable to save active workout draft: \(error.localizedDescription, privacy: .private)")
+    func load() throws -> ActiveWorkoutDraft? {
+        try queue.sync {
+            do {
+                return try JSONDecoder().decode(ActiveWorkoutDraft.self, from: Data(contentsOf: fileURL))
+            } catch CocoaError.fileReadNoSuchFile {
+                return nil
+            }
         }
     }
 
-    func clear() {
-        guard fileManager.fileExists(atPath: fileURL.path) else { return }
-        do {
-            try fileManager.removeItem(at: fileURL)
-        } catch {
-            logger.error("Unable to clear active workout draft: \(error.localizedDescription, privacy: .private)")
+    // Lifecycle writes and removal drain earlier checkpoints before returning.
+    func save(_ draft: ActiveWorkoutDraft) throws {
+        try queue.sync { try write(draft) }
+    }
+
+    func checkpoint(_ draft: ActiveWorkoutDraft, completion: @escaping @MainActor (Bool) -> Void) {
+        queue.async {
+            let saved = (try? self.write(draft)) != nil
+            Task { @MainActor in completion(saved) }
         }
     }
 
-    private static func defaultFileURL() -> URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("ActiveWorkoutDraft.json")
+    private func write(_ draft: ActiveWorkoutDraft) throws {
+        let data = try JSONEncoder().encode(draft)
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try data.write(to: fileURL, options: .atomic)
+    }
+
+    func clear() throws {
+        try queue.sync {
+            do {
+                try FileManager.default.removeItem(at: fileURL)
+            } catch CocoaError.fileNoSuchFile {
+                return
+            }
+        }
     }
 }

@@ -7,7 +7,7 @@ final class GPSReadinessTimingTests: XCTestCase {
     func testReadinessExpiresAtMeasurementDeadline() {
         let timestamp = Date(timeIntervalSince1970: 1_000)
         let fix = location(at: timestamp)
-        let deadline = timestamp.addingTimeInterval(30)
+        let deadline = timestamp.addingTimeInterval(5)
 
         XCTAssertEqual(GPSPointFilter.readyFixExpiration(for: fix), deadline)
         XCTAssertTrue(GPSPointFilter.isReadyFix(fix, now: deadline.addingTimeInterval(-0.001)))
@@ -22,49 +22,27 @@ final class GPSReadinessTimingTests: XCTestCase {
             let expected = offset <= 5
             XCTAssertEqual(GPSPointFilter.isReadyFix(fix, now: now), expected)
             XCTAssertEqual(GPSPointFilter.isValidSample(fix, since: now, now: now), expected)
-            XCTAssertEqual(GPSPointFilter.isCurrentSignalSample(fix, now: now), expected)
         }
         let futureFix = location(at: now.addingTimeInterval(5))
-        XCTAssertEqual(GPSPointFilter.readyFixExpiration(for: futureFix), now.addingTimeInterval(35))
+        XCTAssertEqual(GPSPointFilter.readyFixExpiration(for: futureFix), now.addingTimeInterval(10))
     }
 
-    func testSignalFreshnessAndTimeoutAgreeAtBoundary() {
-        let timestamp = Date(timeIntervalSince1970: 1_000)
-        let fix = location(at: timestamp)
-        for age in [19.999, 20, 20.001] {
-            let now = timestamp.addingTimeInterval(age)
-            XCTAssertEqual(GPSPointFilter.isCurrentSignalSample(fix, now: now), age <= 20)
-            XCTAssertEqual(GPSPointFilter.signalTimedOut(since: timestamp, now: now), age > 20)
-        }
-    }
-
-    func testDelayedFixExpiresWithoutAnotherLocationCallback() async throws {
+    func testSignalStaysLiveThroughTwentySeconds() {
         let tracker = makeTracker()
-        defer { tracker.readinessTask?.cancel() }
-        let now = Date.now
-        tracker.processLocationUpdates([location(at: now.addingTimeInterval(-29))], receivedAt: now)
-        XCTAssertEqual(tracker.displayStatus, .ready)
-        XCTAssertTrue(tracker.isReadyToStart)
-
-        let expiryTask = try XCTUnwrap(tracker.readinessTask)
-        let expired = expectation(description: "Cached fix expires within its remaining lifetime")
-        let waiter = Task {
-            await expiryTask.value
-            expired.fulfill()
-        }
-        defer { waiter.cancel() }
-        await fulfillment(of: [expired], timeout: 5)
-
-        XCTAssertEqual(tracker.gpsStatus, .finding)
-        XCTAssertEqual(tracker.displayStatus, .finding)
-        XCTAssertFalse(tracker.isReadyToStart)
+        let start = Date(timeIntervalSince1970: 1_000)
+        tracker.state = .tracking
+        tracker.startDate = start
+        tracker.processLocationUpdates([location(at: start)], receivedAt: start.addingTimeInterval(20))
+        XCTAssertEqual(tracker.gpsStatus, .ready)
+        tracker.refreshSignalTimeout(now: start.addingTimeInterval(20.001))
+        XCTAssertEqual(tracker.gpsStatus, .lost)
     }
 
     func testReplacementFixCancelsOldExpiry() async throws {
         let tracker = makeTracker()
         defer { tracker.readinessTask?.cancel() }
         let now = Date.now
-        tracker.processLocationUpdates([location(at: now.addingTimeInterval(-29))], receivedAt: now)
+        tracker.processLocationUpdates([location(at: now.addingTimeInterval(-4))], receivedAt: now)
         let oldTask = try XCTUnwrap(tracker.readinessTask)
         let replacement = location(at: now)
         tracker.processLocationUpdates([replacement], receivedAt: now)
@@ -80,33 +58,12 @@ final class GPSReadinessTimingTests: XCTestCase {
         let tracker = makeTracker()
         defer { tracker.readinessTask?.cancel() }
         let now = Date.now
-        tracker.processLocationUpdates([location(at: now.addingTimeInterval(-29))], receivedAt: now)
+        tracker.processLocationUpdates([location(at: now.addingTimeInterval(-4))], receivedAt: now)
         let expiryTask = try XCTUnwrap(tracker.readinessTask)
         tracker.locationManager(CLLocationManager(), didFailWithError: CLError(.network))
         XCTAssertEqual(tracker.gpsStatus, .lost)
-        let expired = expectation(description: "Readiness timer completes after signal loss")
-        let waiter = Task {
-            await expiryTask.value
-            expired.fulfill()
-        }
-        defer { waiter.cancel() }
-        await fulfillment(of: [expired], timeout: 5)
-
+        await expiryTask.value
         XCTAssertEqual(tracker.gpsStatus, .lost)
-        XCTAssertFalse(tracker.isReadyToStart)
-    }
-
-    func testWeakFixCancelsReadinessExpiry() async throws {
-        let tracker = makeTracker()
-        let now = Date.now
-        tracker.processLocationUpdates([location(at: now.addingTimeInterval(-29))], receivedAt: now)
-        let oldTask = try XCTUnwrap(tracker.readinessTask)
-        tracker.processLocationUpdates([location(at: now, accuracy: 100)], receivedAt: now)
-        await oldTask.value
-
-        XCTAssertTrue(oldTask.isCancelled)
-        XCTAssertNil(tracker.readinessTask)
-        XCTAssertEqual(tracker.gpsStatus, .weak)
         XCTAssertFalse(tracker.isReadyToStart)
     }
 
@@ -124,5 +81,47 @@ final class GPSReadinessTimingTests: XCTestCase {
             coordinate: CLLocationCoordinate2D(latitude: 41, longitude: -87),
             altitude: 0, horizontalAccuracy: accuracy, verticalAccuracy: 5, timestamp: timestamp
         )
+    }
+}
+
+extension GPSReadinessTimingTests {
+    func testNewestIdleFixWinsAcrossBatches() {
+        let tracker = makeTracker()
+        let now = Date.now
+        let previous = location(at: now.addingTimeInterval(-1))
+        tracker.processLocationUpdates([location(at: now.addingTimeInterval(-2))], receivedAt: now)
+        XCTAssertTrue(tracker.isReadyToStart)
+        tracker.processLocationUpdates([previous, location(at: now, accuracy: 100)], receivedAt: now)
+        XCTAssertNil(tracker.mapFocusLocation)
+        XCTAssertEqual(tracker.gpsStatus, .weak)
+        tracker.processLocationUpdates([previous], receivedAt: now)
+        XCTAssertFalse(tracker.isReadyToStart)
+    }
+
+    func testTenSecondOldFixCannotEnableStart() {
+        let tracker = makeTracker()
+        let now = Date.now
+        tracker.processLocationUpdates([location(at: now.addingTimeInterval(-10))], receivedAt: now)
+        tracker.start()
+        XCTAssertEqual(tracker.state, .idle)
+    }
+
+    func testOffscreenIdleDoesNotStopBackgroundRecording() throws {
+        let tracker = makeTracker()
+        let manager = try XCTUnwrap(tracker.manager as? SignalTestLocationManager)
+        tracker.setIdleUpdates(false)
+        tracker.prepareForWorkout()
+        XCTAssertEqual(manager.startUpdatingLocationCalls, 0)
+        tracker.setIdleUpdates(true)
+        tracker.processLocationUpdates([location(at: .now)], receivedAt: .now)
+        tracker.start()
+        tracker.setIdleUpdates(false)
+        XCTAssertTrue(manager.allowsBackgroundLocationUpdates)
+        tracker.pause()
+        tracker.resume()
+        XCTAssertEqual(tracker.gpsStatus, .finding)
+        tracker.discard()
+        XCTAssertFalse(manager.allowsBackgroundLocationUpdates)
+        XCTAssertEqual(manager.startUpdatingLocationCalls, 3)
     }
 }

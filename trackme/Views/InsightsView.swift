@@ -4,9 +4,9 @@ import SwiftUI
 
 struct InsightsView: View {
     enum Range: String, CaseIterable, Identifiable {
-        case week = "1W"
-        case month = "1M"
-        case quarter = "1Q"
+        case week = "7 days"
+        case month = "30 days"
+        case quarter = "3 months"
         var id: String { rawValue }
 
         func cutoffDate(relativeTo date: Date, calendar: Calendar) -> Date {
@@ -87,188 +87,113 @@ struct InsightsView: View {
             }
         }
 
-        var barWidth: MarkDimension {
-            switch self {
-            case .week: .fixed(16)
-            case .month: .fixed(24)
-            case .quarter: .fixed(36)
-            }
-        }
     }
 
+    let onTrack: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.scenePhase) private var phase
+    @State private var now = Date.now
     @Query(sort: \WorkoutRecord.startDate, order: .reverse) private var workouts: [WorkoutRecord]
     @State private var range: Range = .week
 
-    private var filtered: [WorkoutRecord] {
-        let calendar = Calendar.current
-        let cutoff = range.cutoffDate(relativeTo: Date(), calendar: calendar)
-        return workouts.filter { $0.startDate >= cutoff }
-    }
-
-    private var chartData: [DistancePoint] {
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: filtered) {
-            range.bucketStart(for: $0.startDate, calendar: calendar)
-        }
-        return range.bucketStarts(relativeTo: .now, calendar: calendar).map { date in
-            let distance = grouped[date, default: []].reduce(0) { $0 + $1.distance }
-            return DistancePoint(
-                date: date,
-                label: range.axisLabel(for: date),
-                miles: distance / 1_609.344
-            )
-        }
-    }
-
-    private var totalDistance: Double { filtered.reduce(0) { $0 + $1.distance } }
-    private var totalDuration: TimeInterval { filtered.reduce(0) { $0 + $1.duration } }
-    private var chartUpperBound: Double {
-        max(0.25, (chartData.map(\.miles).max() ?? 0) * 1.15)
-    }
-
     var body: some View {
-        TokyoScrollScreen(
-            title: "History",
-            subtitle: "See your distance, time, and workouts over time."
-        ) {
-            rangePicker
-            summary
-            recentWorkouts
-        }
-    }
-
-    private var rangePicker: some View {
-        HStack(spacing: 4) {
-            ForEach(Range.allCases) { item in
-                Button(item.rawValue) { range = item }
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(range == item ? TokyoTheme.background : TokyoTheme.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(range == item ? TokyoTheme.cyan : Color.clear)
-                    .clipShape(Capsule())
-                    .accessibilityLabel(item.accessibilityLabel)
-                    .accessibilityAddTraits(range == item ? .isSelected : [])
+        Group {
+            if workouts.isEmpty {
+                ContentUnavailableView {
+                    Label("No workouts yet", systemImage: "figure.walk")
+                } description: {
+                    Text("Record a walk or run to see your route and progress here.")
+                } actions: {
+                    Button("Go to Track", action: onTrack)
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        Picker("Distance over time", selection: $range) {
+                            ForEach(Range.allCases) { item in
+                                Text(item.rawValue).tag(item).accessibilityLabel(item.accessibilityLabel)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        summary
+                        Text("All workouts").font(.title2.bold())
+                        ForEach(workouts) { workout in
+                            NavigationLink {
+                                WorkoutDetailView(workout: workout)
+                            } label: {
+                                WorkoutRow(workout: workout)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("workout-row")
+                        }
+                    }
+                    .padding(20)
+                }
             }
         }
-        .padding(4)
-        .background(TokyoTheme.surface)
-        .clipShape(Capsule())
+        .background(TokyoTheme.background.ignoresSafeArea())
+        .navigationTitle("History")
+        .onAppear { now = .now }
+        .onChange(of: phase) { if phase == .active { now = .now } }
+        .onChange(of: workouts.first?.id) { now = .now }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(MetricFormatter.distance(totalDistance))
-                    .font(.system(size: 48, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                Text("mi")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(TokyoTheme.secondaryText)
-            }
-            .foregroundStyle(TokyoTheme.primaryText)
-
-            HStack {
-                MetricCell(label: "Workouts", value: "\(filtered.count)")
-                MetricCell(label: "Elapsed time", value: MetricFormatter.duration(totalDuration))
-            }
-
-            Divider().overlay(Color.white.opacity(0.06))
-
-            VStack(alignment: .leading, spacing: 14) {
-                SectionTitle(title: range.chartTitle)
-
-                Chart(chartData) { point in
-                    BarMark(
-                        x: .value("Period", point.label),
-                        y: .value("Miles", point.miles),
-                        width: range.barWidth
-                    )
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [TokyoTheme.cyan, TokyoTheme.violet],
-                            startPoint: .bottom,
-                            endPoint: .top
-                        )
-                    )
-                    .cornerRadius(4)
-                }
-                .chartXAxis {
-                    AxisMarks(values: chartData.map(\.label)) { _ in
-                        AxisValueLabel()
-                            .foregroundStyle(TokyoTheme.secondaryText)
-                        AxisGridLine().foregroundStyle(Color.white.opacity(0.04))
-                    }
-                }
-                .chartYScale(domain: 0...chartUpperBound)
-                .chartYAxis(.hidden)
-                .frame(height: 145)
-                .overlay {
-                    if totalDistance <= 0 {
-                        VStack(spacing: 5) {
-                            Image(systemName: "figure.walk")
-                                .foregroundStyle(TokyoTheme.violet)
-                            Text(
-                                filtered.isEmpty
-                                    ? "No workouts in this range"
-                                    : "These workouts have no recorded distance"
-                            )
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(TokyoTheme.secondaryText)
-                        }
-                        .offset(y: -8)
-                    }
-                }
-            }
+        let calendar = Calendar.current
+        let cutoff = range.cutoffDate(relativeTo: now, calendar: calendar)
+        let records = workouts.filter { (cutoff...now).contains($0.startDate) }
+        let grouped = Dictionary(grouping: records) { range.bucketStart(for: $0.startDate, calendar: calendar) }
+        let points = range.bucketStarts(relativeTo: now, calendar: calendar).map { date in
+            DistancePoint(date: date, label: range.axisLabel(for: max(date, cutoff)),
+                          distance: grouped[date, default: []].reduce(0) { $0 + $1.distance })
         }
-        .padding(20)
-        .tokyoCard()
-    }
-
-    private var recentWorkouts: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionTitle(title: "Recent workouts")
-
-            if workouts.isEmpty {
-                HStack(spacing: 14) {
-                    Image(systemName: "moon.stars.fill")
-                        .foregroundStyle(TokyoTheme.violet)
-                    Text("Your completed walks and runs will appear here.")
-                        .font(.subheadline)
-                        .foregroundStyle(TokyoTheme.secondaryText)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
-                .tokyoCard()
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout())
+        return VStack(alignment: .leading, spacing: 16) {
+            Text(cutoff.formatted(date: .abbreviated, time: .omitted) + " – " +
+                 now.formatted(date: .abbreviated, time: .omitted))
+                .font(.subheadline).foregroundStyle(TokyoTheme.secondaryText)
+            if records.isEmpty {
+                Text("No workouts in this period. Choose a longer range or browse all workouts below.")
             } else {
-                ForEach(workouts.prefix(8)) { workout in
-                    NavigationLink {
-                        WorkoutDetailView(workout: workout)
-                    } label: {
-                        WorkoutRow(workout: workout)
-                    }
-                    .buttonStyle(.plain)
+                Text("\(MetricFormatter.distance(points.reduce(0) { $0 + $1.distance })) \(MetricFormatter.unit)")
+                    .font(.largeTitle.bold().monospacedDigit())
+                layout {
+                    MetricCell(label: "Workouts", value: "\(records.count)")
+                    MetricCell.time(records.reduce(0) { $0 + $1.duration })
                 }
+                SectionTitle(title: range.chartTitle)
+                Chart(points) { point in
+                    BarMark(x: .value("Period", point.label),
+                            y: .value(MetricFormatter.unit, point.distance / MetricFormatter.metersPerUnit))
+                        .foregroundStyle(TokyoTheme.cyan)
+                        .cornerRadius(3)
+                }
+                .chartYAxis { AxisMarks(position: .leading) }
+                .frame(height: 160)
             }
         }
+        .padding(16)
+        .tokyoCard()
     }
 }
 
 private struct DistancePoint: Identifiable {
     let date: Date
     let label: String
-    let miles: Double
-
+    let distance: Double
     var id: Date { date }
 }
 
 private struct WorkoutRow: View {
     let workout: WorkoutRecord
+    @Environment(HealthKitService.self) private var health
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        HStack(spacing: 14) {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
+            : AnyLayout(HStackLayout(spacing: 14))
+        layout {
             Image(systemName: workout.activity.systemImage)
                 .font(.title3)
                 .foregroundStyle(workout.activity == .run ? TokyoTheme.magenta : TokyoTheme.cyan)
@@ -280,13 +205,17 @@ private struct WorkoutRow: View {
                 Text(workout.activity.title)
                     .font(.headline)
                     .foregroundStyle(TokyoTheme.primaryText)
-                Text(workout.startDate, format: .dateTime.weekday(.wide).month(.abbreviated).day())
+                if workout.needsHealthSync == true {
+                    Text(health.busyWorkoutIDs.contains(workout.id) ? "Updating Health…" : "Health sync incomplete")
+                        .font(.caption).foregroundStyle(TokyoTheme.amber)
+                }
+                Text(workout.startDate, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                     .font(.caption)
                     .foregroundStyle(TokyoTheme.secondaryText)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
-                Text("\(MetricFormatter.distance(workout.distance)) mi")
+                Text("\(MetricFormatter.distance(workout.distance)) \(MetricFormatter.unit)")
                     .font(.headline.monospacedDigit())
                     .foregroundStyle(TokyoTheme.primaryText)
                 Text(MetricFormatter.duration(workout.duration))
@@ -297,8 +226,7 @@ private struct WorkoutRow: View {
                 .font(.caption.bold())
                 .foregroundStyle(TokyoTheme.secondaryText)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .tokyoCard()
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
     }
 }

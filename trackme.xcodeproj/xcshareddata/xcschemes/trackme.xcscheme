@@ -5,6 +5,7 @@
    <BuildAction
       parallelizeBuildables = "YES"
       buildImplicitDependencies = "YES"
+      buildArchitectures = "Automatic"
       runPostActionsOnFailure = "NO">
       <BuildActionEntries>
          <BuildActionEntry
@@ -47,6 +48,17 @@
                BlueprintIdentifier = "D32B2AF2A8BD43F83BD62E10"
                BuildableName = "trackmeTests.xctest"
                BlueprintName = "trackmeTests"
+               ReferencedContainer = "container:trackme.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "790F27CB16CB028AA11BBEC7"
+               BuildableName = "trackmeUITests.xctest"
+               BlueprintName = "trackmeUITests"
                ReferencedContainer = "container:trackme.xcodeproj">
             </BuildableReference>
          </TestableReference>

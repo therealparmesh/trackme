@@ -2,88 +2,24 @@ import CoreLocation
 import XCTest
 @testable import trackme
 
+@MainActor
 final class GPSPointFilterTests: XCTestCase {
-    func testTrackingAcceptsModeratelyAccurateOutdoorMovement() {
-        let sessionStart = Date(timeIntervalSince1970: 1_000)
-        let previous = location(
-            latitude: 41,
-            horizontalAccuracy: 40,
-            timestamp: sessionStart.addingTimeInterval(1)
+    func testFirstAnchorRejectsCachedAndInaccurateFixes() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let tracker = LocationTracker(
+            manager: SignalTestLocationManager(), activeDraftStore: InMemoryActiveWorkoutDraftStore()
         )
-        let next = location(
-            latitude: 41.000_25,
-            horizontalAccuracy: 45,
-            timestamp: sessionStart.addingTimeInterval(13)
-        )
-
-        XCTAssertTrue(
-            GPSPointFilter.shouldAccept(
-                next,
-                after: previous,
-                sessionStart: sessionStart,
-                now: next.timestamp
-            )
-        )
-    }
-
-    func testTrackingUsesTheSameAccuracyLimitForANewSegment() {
-        let sessionStart = Date(timeIntervalSince1970: 1_000)
-        let weakAnchor = location(
-            latitude: 41,
-            horizontalAccuracy: 40,
-            timestamp: sessionStart.addingTimeInterval(1)
-        )
-
-        XCTAssertTrue(
-            GPSPointFilter.shouldAccept(
-                weakAnchor,
-                after: nil,
-                sessionStart: sessionStart,
-                now: weakAnchor.timestamp
-            )
-        )
-    }
-
-    func testTrackingAcceptsAnAccurateStationaryAnchorWithoutPreviousLocation() {
-        let sessionStart = Date(timeIntervalSince1970: 1_000)
-        let anchor = location(
-            latitude: 41,
-            horizontalAccuracy: 10,
-            speed: 0,
-            timestamp: sessionStart.addingTimeInterval(1)
-        )
-
-        XCTAssertTrue(
-            GPSPointFilter.shouldAccept(
-                anchor,
-                after: nil,
-                sessionStart: sessionStart,
-                now: anchor.timestamp
-            )
-        )
-    }
-
-    func testTrackingRejectsLocationsAboveWorkoutRouteAccuracyLimit() {
-        let sessionStart = Date(timeIntervalSince1970: 1_000)
-        let previous = location(
-            latitude: 41,
-            horizontalAccuracy: 10,
-            timestamp: sessionStart.addingTimeInterval(1)
-        )
-        let inaccurate = location(
-            latitude: 41.000_25,
-            horizontalAccuracy: 55,
-            timestamp: sessionStart.addingTimeInterval(13)
-        )
-
-        XCTAssertFalse(
-            GPSPointFilter.shouldAccept(
-                inaccurate,
-                after: previous,
-                sessionStart: sessionStart,
-                now: inaccurate.timestamp
-            )
-        )
+        tracker.state = .tracking
+        tracker.startDate = start
+        let fixes = [
+            location(latitude: 41, horizontalAccuracy: 5, timestamp: start.addingTimeInterval(-1)),
+            location(latitude: 41.1, horizontalAccuracy: 50.1, timestamp: start),
+            location(latitude: 41.2, horizontalAccuracy: 50, speed: 0, timestamp: start.addingTimeInterval(1)),
+            location(latitude: 41.3, horizontalAccuracy: 51, timestamp: start.addingTimeInterval(15))
+        ]
+        tracker.processLocationUpdates(fixes, receivedAt: start.addingTimeInterval(15))
+        XCTAssertEqual(tracker.route.map(\.latitude), [41.2])
+        XCTAssertEqual(tracker.distance, 0)
     }
 
     func testSamplingDoesNotDependOnReportedSpeed() {
@@ -95,20 +31,14 @@ final class GPSPointFilterTests: XCTestCase {
                 latitude: 41.000_1, horizontalAccuracy: 10,
                 speed: speed, speedAccuracy: accuracy, timestamp: start.addingTimeInterval(10)
             )
-            XCTAssertTrue(GPSPointFilter.shouldAccept(
-                next, after: previous, sessionStart: start, now: next.timestamp
-            ))
+            let tracker = LocationTracker(
+                manager: SignalTestLocationManager(), activeDraftStore: InMemoryActiveWorkoutDraftStore()
+            )
+            tracker.state = .tracking
+            tracker.startDate = start
+            tracker.processLocationUpdates([previous, next], receivedAt: next.timestamp)
+            XCTAssertEqual(tracker.distance, 11.1, accuracy: 0.1)
         }
-    }
-
-    func testSpatialSamplingAccumulatesFromLastRecordedPoint() {
-        let start = Date(timeIntervalSince1970: 1_000)
-        let anchor = location(latitude: 41, horizontalAccuracy: 5, timestamp: start)
-        let near = location(latitude: 41.000_03, horizontalAccuracy: 5, timestamp: start.addingTimeInterval(10))
-        let far = location(latitude: 41.000_06, horizontalAccuracy: 5, timestamp: start.addingTimeInterval(20))
-
-        XCTAssertFalse(GPSPointFilter.shouldAccept(near, after: anchor, sessionStart: start, now: near.timestamp))
-        XCTAssertTrue(GPSPointFilter.shouldAccept(far, after: anchor, sessionStart: start, now: far.timestamp))
     }
 
     private func location(

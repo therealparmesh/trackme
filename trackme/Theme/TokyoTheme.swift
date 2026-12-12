@@ -11,11 +11,6 @@ enum TokyoTheme {
     static let primaryText = Color(red: 0.96, green: 0.97, blue: 1.00)
     static let secondaryText = Color(red: 0.57, green: 0.61, blue: 0.72)
 
-    static let cardGradient = LinearGradient(
-        colors: [surface, Color(red: 0.08, green: 0.08, blue: 0.16)],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
 }
 
 enum AppPreferenceKey {
@@ -24,12 +19,28 @@ enum AppPreferenceKey {
 }
 
 enum MetricFormatter {
+    static let metric = Locale.current.measurementSystem == .metric
+    static let unit = metric ? "km" : "mi"
+    static let spokenUnit = metric ? "kilometers" : "miles"
+    static let metersPerUnit = metric ? 1_000.0 : 1_609.344
+
+    static func averagePace(_ duration: TimeInterval, distance: Double) -> TimeInterval {
+        distance > 0 ? duration * metersPerUnit / distance : 0
+    }
+
     static func distance(_ meters: Double) -> String {
-        String(format: "%.2f", meters / 1_609.344)
+        (meters / metersPerUnit).formatted(.number.precision(.fractionLength(2)))
     }
 
     static func elevation(_ meters: Double) -> String {
-        String(format: "%.0f", meters * 3.28084)
+        let value = metric ? meters : meters * 3.28084
+        return value.formatted(.number.precision(.fractionLength(0))) + (metric ? " m" : " ft")
+    }
+
+    static func spokenTime(_ seconds: TimeInterval) -> String {
+        Duration.seconds(seconds.rounded()).formatted(.units(
+            allowed: [.hours, .minutes, .seconds], width: .wide
+        ))
     }
 
     static func duration(_ interval: TimeInterval) -> String {
@@ -43,28 +54,15 @@ enum MetricFormatter {
         return String(format: "%02d:%02d", minutes, seconds)
     }
 
-    static func pace(_ secondsPerMile: TimeInterval) -> String {
-        guard secondsPerMile.isFinite, secondsPerMile > 0 else { return "--:--" }
-        let value = Int(secondsPerMile.rounded())
+    static func pace(_ secondsPerUnit: TimeInterval) -> String {
+        guard secondsPerUnit.isFinite, secondsPerUnit > 0 else { return "--:--" }
+        let value = Int(secondsPerUnit.rounded())
         return String(format: "%d:%02d", value / 60, value % 60)
-    }
-}
-
-struct TokyoCard: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .background(TokyoTheme.cardGradient)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Color.white.opacity(0.06), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
     }
 }
 
 extension View {
     func tokyoCard() -> some View {
-        modifier(TokyoCard())
+        background(TokyoTheme.surface, in: RoundedRectangle(cornerRadius: 16))
     }
 }

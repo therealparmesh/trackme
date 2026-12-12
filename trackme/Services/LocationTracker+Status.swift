@@ -1,35 +1,27 @@
 import CoreLocation
 
+enum GPSStatus: Equatable {
+    case finding, ready, weak, lost
+}
+
 extension LocationTracker {
+    var recoveredSignal: GPSStatus {
+        guard lastAcceptedLocation != nil else { return .finding }
+        guard let lastReadyLocation else { return .weak }
+        return lastReadyLocation.timestamp >= (lastRawLocationUpdateAt ?? .distantPast) ? .ready : .weak
+    }
+
     var isReadyToStart: Bool {
-        state == .idle && canRecordLocation && gpsStatus == .ready && hasRecentReadyFix && !isRequestingAuthorization
+        state == .idle && idleUpdatesEnabled && !recoveryBlocked
+            && canRecordLocation && gpsStatus == .ready && hasRecentReadyFix
     }
 
     var hasMeaningfulWorkout: Bool {
-        WorkoutPathFilter.isMeaningful(distance: distance)
+        distance >= 20
     }
 
-    var displayStatus: LocationDisplayStatus {
-        if isRequestingAuthorization {
-            return .finding
-        }
-        if authorizationStatus == .notDetermined {
-            return .locationNeeded
-        }
-        if authorizationStatus == .denied || authorizationStatus == .restricted {
-            return .locationOff
-        }
-        guard isAuthorized else { return .finding }
-        guard hasPreciseLocation else { return .locationOff }
-
-        switch state {
-        case .idle:
-            return idleSignalStatus
-        case .tracking:
-            return trackingSignalStatus
-        case .paused:
-            return .paused
-        }
+    var requiresLocationSettings: Bool {
+        authorizationStatus != .notDetermined && !canRecordLocation
     }
 
     var isAuthorized: Bool {
@@ -46,6 +38,7 @@ extension LocationTracker {
     }
 
     var mapFocusLocation: CLLocation? {
+        if state == .paused { return route.last?.location }
         if let lastAcceptedLocation {
             return lastAcceptedLocation
         }
@@ -56,29 +49,5 @@ extension LocationTracker {
     var hasRecentReadyFix: Bool {
         guard let lastReadyLocation else { return false }
         return GPSPointFilter.isReadyFix(lastReadyLocation)
-    }
-
-    private var idleSignalStatus: LocationDisplayStatus {
-        switch gpsStatus {
-        case .finding:
-            return .finding
-        case .ready:
-            return .ready
-        case .weak:
-            return .weakSignal
-        case .lost:
-            return .signalLost
-        }
-    }
-
-    private var trackingSignalStatus: LocationDisplayStatus {
-        switch gpsStatus {
-        case .weak:
-            return .weakSignal
-        case .lost:
-            return .signalLost
-        case .finding, .ready:
-            return .live
-        }
     }
 }

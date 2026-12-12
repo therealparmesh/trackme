@@ -3,97 +3,13 @@ import XCTest
 @testable import trackme
 
 final class WorkoutMetricsTests: XCTestCase {
-    func testMileageIgnoresAltitude() {
-        let coordinate = CLLocationCoordinate2D(latitude: 41.881_832, longitude: -87.623_177)
-        let ground = location(coordinate: coordinate, altitude: 0, timestamp: .now)
-        let highAltitude = location(
-            coordinate: coordinate,
-            altitude: 2_000,
-            timestamp: .now.addingTimeInterval(1)
-        )
-
-        XCTAssertEqual(
-            HorizontalDistanceCalculator.distance(from: ground, to: highAltitude),
-            0,
-            accuracy: 0.001
-        )
-    }
-
-    func testGPSFilterRejectsPreWorkoutAndPoorAccuracySamples() {
-        let sessionStart = Date(timeIntervalSince1970: 1_000)
-        let stale = location(latitude: 41, timestamp: sessionStart.addingTimeInterval(-1))
-        let inaccurate = location(
-            latitude: 41,
-            horizontalAccuracy: 100,
-            timestamp: sessionStart
-        )
-
-        XCTAssertFalse(
-            GPSPointFilter.shouldAccept(
-                stale,
-                after: nil,
-                sessionStart: sessionStart,
-                now: sessionStart
-            )
-        )
-        XCTAssertFalse(
-            GPSPointFilter.shouldAccept(
-                inaccurate,
-                after: nil,
-                sessionStart: sessionStart,
-                now: sessionStart
-            )
-        )
-    }
-
-    func testGPSFilterAcceptsValidBackgroundBatch() {
-        let sessionStart = Date(timeIntervalSince1970: 1_000)
-        let previous = location(latitude: 41, timestamp: sessionStart.addingTimeInterval(120))
-        let next = location(latitude: 41.000_1, timestamp: sessionStart.addingTimeInterval(123))
-
-        XCTAssertTrue(
-            GPSPointFilter.shouldAccept(
-                next,
-                after: previous,
-                sessionStart: sessionStart,
-                now: sessionStart.addingTimeInterval(600)
-            )
-        )
-    }
-
-    func testGPSFilterAcceptsWalkingMovement() {
-        let sessionStart = Date(timeIntervalSince1970: 1_000)
-        let previous = location(latitude: 41, timestamp: sessionStart)
-        let walking = location(
-            latitude: 41.000_05,
-            speed: 1.2,
-            speedAccuracy: 0.2,
-            timestamp: sessionStart.addingTimeInterval(4)
-        )
-
-        XCTAssertTrue(
-            GPSPointFilter.shouldAccept(
-                walking,
-                after: previous,
-                sessionStart: sessionStart,
-                now: walking.timestamp
-            )
-        )
-    }
-
-    func testReadyFixRequiresRecentAccurateLocation() {
-        let now = Date(timeIntervalSince1970: 1_000)
-        let recent = location(latitude: 41, timestamp: now.addingTimeInterval(-2))
-        let stale = location(latitude: 41, timestamp: now.addingTimeInterval(-40))
-        let inaccurate = location(
-            latitude: 41,
-            horizontalAccuracy: 50,
-            timestamp: now.addingTimeInterval(-2)
-        )
-
-        XCTAssertTrue(GPSPointFilter.isReadyFix(recent, now: now))
-        XCTAssertFalse(GPSPointFilter.isReadyFix(stale, now: now))
-        XCTAssertFalse(GPSPointFilter.isReadyFix(inaccurate, now: now))
+    func testReadinessRequiresBetterAccuracyThanRecording() {
+        let now = Date.now
+        let borderline = location(latitude: 41, horizontalAccuracy: 25, timestamp: now)
+        let moderate = location(latitude: 41, horizontalAccuracy: 25.1, timestamp: now)
+        XCTAssertTrue(GPSPointFilter.isReadyFix(borderline, now: now))
+        XCTAssertFalse(GPSPointFilter.isReadyFix(moderate, now: now))
+        XCTAssertTrue(GPSPointFilter.hasTrackingAccuracy(moderate))
     }
 
     func testReadyFixRejectsInvalidCoordinate() {
@@ -109,13 +25,8 @@ final class WorkoutMetricsTests: XCTestCase {
 }
 
 extension WorkoutMetricsTests {
-    func testMeaningfulWorkoutThreshold() {
-        XCTAssertFalse(WorkoutPathFilter.isMeaningful(distance: 19.99))
-        XCTAssertTrue(WorkoutPathFilter.isMeaningful(distance: 20))
-    }
-
-    func testElevationGainCountsClimbingButNotDescent() {
-        let route = [100, 102, 106, 111, 116, 116, 116, 113, 108].enumerated().map { index, altitude in
+    func testElevationSumsTwoClimbsWithoutCountingTheDescent() {
+        let route = [100, 102, 106, 111, 116, 116, 113, 108, 108, 112, 116].enumerated().map { index, altitude in
             routePoint(
                 latitude: 41.0 + (Double(index) * 0.000_1),
                 altitude: Double(altitude),
@@ -124,7 +35,7 @@ extension WorkoutMetricsTests {
             )
         }
 
-        XCTAssertEqual(ElevationGainCalculator.totalGain(from: route), 16, accuracy: 0.001)
+        XCTAssertEqual(ElevationGainCalculator.totalGain(from: route), 24, accuracy: 0.001)
     }
 
     func testElevationGainIgnoresSmallJitterAndPauseGap() {
@@ -180,16 +91,12 @@ extension WorkoutMetricsTests {
         latitude: Double,
         altitude: Double = 0,
         horizontalAccuracy: Double = 5,
-        speed: Double = -1,
-        speedAccuracy: Double = -1,
         timestamp: Date
     ) -> CLLocation {
         location(
             coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: -87),
             altitude: altitude,
             horizontalAccuracy: horizontalAccuracy,
-            speed: speed,
-            speedAccuracy: speedAccuracy,
             timestamp: timestamp
         )
     }
@@ -198,8 +105,6 @@ extension WorkoutMetricsTests {
         coordinate: CLLocationCoordinate2D,
         altitude: Double,
         horizontalAccuracy: Double = 5,
-        speed: Double = -1,
-        speedAccuracy: Double = -1,
         timestamp: Date
     ) -> CLLocation {
         CLLocation(
@@ -207,11 +112,21 @@ extension WorkoutMetricsTests {
             altitude: altitude,
             horizontalAccuracy: horizontalAccuracy,
             verticalAccuracy: 5,
-            course: -1,
-            courseAccuracy: -1,
-            speed: speed,
-            speedAccuracy: speedAccuracy,
             timestamp: timestamp
         )
+    }
+}
+
+extension WorkoutMetricsTests {
+    func testElevationRequiresEnoughUsableSamplesAndRejectsEndpointSpike() {
+        func profile(_ values: [Double]) -> [RoutePoint] {
+            values.enumerated().map { index, value in
+                routePoint(latitude: 41, altitude: value, timestamp: Date(timeIntervalSince1970: Double(index) * 4),
+                           startsNewSegment: index == 0)
+            }
+        }
+        XCTAssertFalse(ElevationGainCalculator.hasElevation(profile([100, 101])))
+        XCTAssertEqual(ElevationGainCalculator.totalGain(from: profile([100, 100, 106])), 0)
+        XCTAssertEqual(ElevationGainCalculator.totalGain(from: profile([100, 106, 100])), 6)
     }
 }

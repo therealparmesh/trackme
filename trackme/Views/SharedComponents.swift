@@ -1,47 +1,6 @@
 import MapKit
 import SwiftUI
 
-struct ScreenHeader: View {
-    let title: String
-    let subtitle: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 36, weight: .semibold, design: .rounded))
-                .foregroundStyle(TokyoTheme.primaryText)
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(TokyoTheme.secondaryText)
-        }
-        .padding(.top, 18)
-    }
-}
-
-struct TokyoScrollScreen<Content: View>: View {
-    let title: String
-    let subtitle: String
-    var bottomPadding: CGFloat = 20
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        ZStack {
-            TokyoTheme.background.ignoresSafeArea()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    ScreenHeader(title: title, subtitle: subtitle)
-                    content
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, bottomPadding)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .toolbar(.hidden, for: .navigationBar)
-    }
-}
-
 struct SectionTitle: View {
     let title: String
 
@@ -55,6 +14,18 @@ struct SectionTitle: View {
 struct MetricCell: View {
     let label: String
     let value: String
+    var spoken: String?
+
+    static func time(_ seconds: TimeInterval) -> Self {
+        Self(label: "Active time", value: MetricFormatter.duration(seconds),
+             spoken: MetricFormatter.spokenTime(seconds))
+    }
+
+    static func pace(_ seconds: TimeInterval) -> Self {
+        let unit = MetricFormatter.metric ? "kilometer" : "mile"
+        return Self(label: "Average pace", value: "\(MetricFormatter.pace(seconds)) /\(MetricFormatter.unit)",
+                    spoken: seconds > 0 ? "\(MetricFormatter.spokenTime(seconds)) per \(unit)" : "Unavailable")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -62,11 +33,14 @@ struct MetricCell: View {
                 .font(.caption)
                 .foregroundStyle(TokyoTheme.secondaryText)
             Text(value)
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .font(.title3.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(TokyoTheme.primaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(spoken ?? value)
     }
 }
 
@@ -84,18 +58,7 @@ struct WorkoutRouteMap: View {
     var body: some View {
         if route.count > 1 {
             Map(position: .constant(camera), interactionModes: []) {
-                ForEach(RouteTrailStyle.lines(from: route)) { line in
-                    MapPolyline(coordinates: line.coordinates)
-                        .stroke(
-                            line.color.opacity(0.18),
-                            style: StrokeStyle(lineWidth: 16, lineCap: .round, lineJoin: .round)
-                        )
-                    MapPolyline(coordinates: line.coordinates)
-                        .stroke(
-                            line.color,
-                            style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)
-                        )
-                }
+                RouteTrailStyle.trail(route)
 
                 if let start = route.first?.coordinate {
                     Annotation("Start", coordinate: start) {
@@ -120,7 +83,7 @@ struct WorkoutRouteMap: View {
                 Text("Route unavailable")
                     .font(.headline)
                     .foregroundStyle(TokyoTheme.primaryText)
-                Text("Not enough GPS points were recorded to draw this route.")
+                Text("This route is missing or could not be read.")
                     .font(.caption)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(TokyoTheme.secondaryText)
@@ -145,42 +108,25 @@ struct WorkoutMetricsCard: View {
     let distance: Double
     let duration: TimeInterval
     let averagePace: TimeInterval
-    let elevationGain: Double
+    let elevationGain: Double?
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SectionTitle(title: "Summary")
             LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)],
+                columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: size.isAccessibilitySize ? 1 : 2),
                 alignment: .leading,
                 spacing: 20
             ) {
-                SummaryMetric(label: "Distance", value: "\(MetricFormatter.distance(distance)) mi")
-                SummaryMetric(label: "Elapsed time", value: MetricFormatter.duration(duration))
-                SummaryMetric(label: "Average pace", value: "\(MetricFormatter.pace(averagePace)) /mi")
-                SummaryMetric(label: "Elevation gain", value: "\(MetricFormatter.elevation(elevationGain)) ft")
+                MetricCell(label: "Distance", value: "\(MetricFormatter.distance(distance)) \(MetricFormatter.unit)")
+                MetricCell.time(duration)
+                MetricCell.pace(averagePace)
+                MetricCell(label: "Elevation gain",
+                           value: elevationGain.map(MetricFormatter.elevation) ?? "Unavailable")
             }
         }
         .padding(20)
         .tokyoCard()
-    }
-}
-
-private struct SummaryMetric: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(TokyoTheme.secondaryText)
-            Text(value)
-                .font(.headline.monospacedDigit())
-                .foregroundStyle(TokyoTheme.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

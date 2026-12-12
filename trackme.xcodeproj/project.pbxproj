@@ -21,6 +21,7 @@
 		50E0AA6E73B181539DDC3DBA /* WorkoutModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B112E6F5C23CD7B22D2037DB /* WorkoutModels.swift */; };
 		564A6D742CF56554B7F70B80 /* TrackmeCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5F5A560B820E2E9AF9BA587 /* TrackmeCoreTests.swift */; };
 		6646287183F2DF02B8758239 /* WorkoutMetricsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83DEC4F5C151761F36D7B7FD /* WorkoutMetricsTests.swift */; };
+		6D70F4A0973DA6A1DC5CD218 /* WorkoutFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EBE99F96E8FEA4CF74688B7 /* WorkoutFlowTests.swift */; };
 		6FBE3DBFF7588FBDF426FAB6 /* TrackAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24C35352E5890EA613AC35B5 /* TrackAlert.swift */; };
 		83BDC927C4D98D6F1AF26E98 /* GPSPointFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D947C7443C40E0C7D0D82B48 /* GPSPointFilterTests.swift */; };
 		84FCF248DB63552E63B5BAF2 /* HealthKitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E29D36091886F154B3E8189 /* HealthKitService.swift */; };
@@ -32,6 +33,7 @@
 		93C619CC7FD61868BB0433A5 /* LiveRouteMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13180EEF65C99F09DAF7928B /* LiveRouteMap.swift */; };
 		99E4E6916B649AD05ECEA696 /* InsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9573FC4465D2A3BB0441CA29 /* InsightsView.swift */; };
 		9C548E205493ABE0EC687109 /* TrackControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 715F957143AD3A0788FBF11A /* TrackControls.swift */; };
+		A75F1CF0B7A92B922944EF84 /* UITestWorkout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B18937379DC1C7F8B050ACA /* UITestWorkout.swift */; };
 		A876F3537C84E79D6A415E51 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50709CAC5DE23FE87EEBE58B /* AppTab.swift */; };
 		B3A5B496682C84BFE58A76B8 /* GPSReadinessTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3782E8182A8A933A795B057B /* GPSReadinessTimingTests.swift */; };
 		B71989917B55B6B982B3BF5B /* TrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35AB80661B7E5C813CD3E1A8 /* TrackView.swift */; };
@@ -45,6 +47,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		452291596D9ED14FA4EBE28E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A8F5E1E1951275B4C4835AB5 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 934428FB6CDE23FDA48D3B38;
+			remoteInfo = trackme;
+		};
 		E16C6A0D8837001E4A6F147C /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A8F5E1E1951275B4C4835AB5 /* Project object */;
@@ -55,6 +64,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0B18937379DC1C7F8B050ACA /* UITestWorkout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestWorkout.swift; sourceTree = "<group>"; };
 		12E0F930A6CBED0189F3BC7D /* WorkoutDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutDetailView.swift; sourceTree = "<group>"; };
 		13180EEF65C99F09DAF7928B /* LiveRouteMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRouteMap.swift; sourceTree = "<group>"; };
 		2351EC5F6B7C7891E1D4874E /* RouteTrailStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteTrailStyle.swift; sourceTree = "<group>"; };
@@ -66,10 +76,12 @@
 		3782E8182A8A933A795B057B /* GPSReadinessTimingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSReadinessTimingTests.swift; sourceTree = "<group>"; };
 		3F3454C15AD8D0F4143EA98C /* TokyoTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokyoTheme.swift; sourceTree = "<group>"; };
 		44ACD41C9D162DBB0D3F23BB /* LocationTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationTracker.swift; sourceTree = "<group>"; };
+		4744F97EE83F62DBBDA163C6 /* trackmeUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = trackmeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4E29D36091886F154B3E8189 /* HealthKitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitService.swift; sourceTree = "<group>"; };
 		50709CAC5DE23FE87EEBE58B /* AppTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTab.swift; sourceTree = "<group>"; };
 		54002C049C774112A8FF705E /* trackmeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = trackmeApp.swift; sourceTree = "<group>"; };
 		5A7F50A7FFDE61C0FF67A4F7 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		5EBE99F96E8FEA4CF74688B7 /* WorkoutFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutFlowTests.swift; sourceTree = "<group>"; };
 		604FB12052E0B458D4F4C528 /* RouteMapRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMapRenderingTests.swift; sourceTree = "<group>"; };
 		63CB49029013F5A735109857 /* SharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedComponents.swift; sourceTree = "<group>"; };
 		6834A28BCA527ADF294116FD /* RouteMapCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMapCamera.swift; sourceTree = "<group>"; };
@@ -105,6 +117,14 @@
 			path = Theme;
 			sourceTree = "<group>";
 		};
+		6D750063B319454DC8E81FD4 /* trackmeUITests */ = {
+			isa = PBXGroup;
+			children = (
+				5EBE99F96E8FEA4CF74688B7 /* WorkoutFlowTests.swift */,
+			);
+			path = trackmeUITests;
+			sourceTree = "<group>";
+		};
 		6FFDA677C73EE1103CCFDDB4 /* Models */ = {
 			isa = PBXGroup;
 			children = (
@@ -132,6 +152,7 @@
 			children = (
 				9400A8660D5B38F6658D0830 /* trackme.app */,
 				C79670021FA80A4739C0F30E /* trackmeTests.xctest */,
+				4744F97EE83F62DBBDA163C6 /* trackmeUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -144,6 +165,7 @@
 				DC3B6FFD8E39F47128D27584 /* PrivacyInfo.xcprivacy */,
 				C26883FE06FD17D1171B3035 /* trackme.entitlements */,
 				54002C049C774112A8FF705E /* trackmeApp.swift */,
+				0B18937379DC1C7F8B050ACA /* UITestWorkout.swift */,
 				6FFDA677C73EE1103CCFDDB4 /* Models */,
 				71EFF984A152DAD9091142E9 /* Services */,
 				35D68696BF0E0E7BD6D19A3E /* Theme */,
@@ -176,6 +198,7 @@
 			children = (
 				AF0DC1CF5408F4BDEEF14E8D /* trackme */,
 				ED52E8A1D31968C0A56EA32F /* trackmeTests */,
+				6D750063B319454DC8E81FD4 /* trackmeUITests */,
 				734301F067E388211B51F41C /* Products */,
 			);
 			sourceTree = "<group>";
@@ -201,6 +224,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		790F27CB16CB028AA11BBEC7 /* trackmeUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2251C0A4803E6B9A0E3A0C06 /* Build configuration list for PBXNativeTarget "trackmeUITests" */;
+			buildPhases = (
+				ED40DE07C09A0D254C073B46 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				00BB36AF12566AD0080D84DD /* PBXTargetDependency */,
+			);
+			name = trackmeUITests;
+			packageProductDependencies = (
+			);
+			productName = trackmeUITests;
+			productReference = 4744F97EE83F62DBBDA163C6 /* trackmeUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		934428FB6CDE23FDA48D3B38 /* trackme */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5D3390EFE647C2DBDD369A7D /* Build configuration list for PBXNativeTarget "trackme" */;
@@ -246,6 +287,11 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 2660;
 				TargetAttributes = {
+					790F27CB16CB028AA11BBEC7 = {
+						DevelopmentTeam = 7654L3CX5L;
+						ProvisioningStyle = Automatic;
+						TestTargetID = 934428FB6CDE23FDA48D3B38;
+					};
 					934428FB6CDE23FDA48D3B38 = {
 						DevelopmentTeam = 7654L3CX5L;
 						ProvisioningStyle = Automatic;
@@ -272,6 +318,7 @@
 			targets = (
 				934428FB6CDE23FDA48D3B38 /* trackme */,
 				D32B2AF2A8BD43F83BD62E10 /* trackmeTests */,
+				790F27CB16CB028AA11BBEC7 /* trackmeUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -311,6 +358,7 @@
 				9C548E205493ABE0EC687109 /* TrackControls.swift in Sources */,
 				BAC4F941A84258B04EBD4A12 /* TrackMapCamera.swift in Sources */,
 				B71989917B55B6B982B3BF5B /* TrackView.swift in Sources */,
+				A75F1CF0B7A92B922944EF84 /* UITestWorkout.swift in Sources */,
 				8A662BDF855940504DB678CA /* WorkoutDetailView.swift in Sources */,
 				3902EA5A60AF2E0F7B253CDD /* WorkoutMetrics.swift in Sources */,
 				50E0AA6E73B181539DDC3DBA /* WorkoutModels.swift in Sources */,
@@ -336,9 +384,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ED40DE07C09A0D254C073B46 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6D70F4A0973DA6A1DC5CD218 /* WorkoutFlowTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		00BB36AF12566AD0080D84DD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 934428FB6CDE23FDA48D3B38 /* trackme */;
+			targetProxy = 452291596D9ED14FA4EBE28E /* PBXContainerItemProxy */;
+		};
 		5BB71F786669A6021A240EE2 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 934428FB6CDE23FDA48D3B38 /* trackme */;
@@ -361,6 +422,23 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/trackme.app/trackme";
+			};
+			name = Release;
+		};
+		448027A1D7627C7B683534F9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.parmscript.trackmeUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = trackme;
 			};
 			name = Release;
 		};
@@ -445,6 +523,23 @@
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		7A10AD56AAE2CEBEB79024C2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.parmscript.trackmeUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = trackme;
 			};
 			name = Debug;
 		};
@@ -561,6 +656,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		2251C0A4803E6B9A0E3A0C06 /* Build configuration list for PBXNativeTarget "trackmeUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A10AD56AAE2CEBEB79024C2 /* Debug */,
+				448027A1D7627C7B683534F9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		5D3390EFE647C2DBDD369A7D /* Build configuration list for PBXNativeTarget "trackme" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

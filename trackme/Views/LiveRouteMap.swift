@@ -9,18 +9,7 @@ struct LiveRouteMap: View {
 
     var body: some View {
         Map(position: $camera, interactionModes: [.pan, .zoom]) {
-            ForEach(RouteTrailStyle.lines(from: tracker.route)) { line in
-                MapPolyline(coordinates: line.coordinates)
-                    .stroke(
-                        line.color.opacity(0.18),
-                        style: StrokeStyle(lineWidth: 16, lineCap: .round, lineJoin: .round)
-                    )
-                MapPolyline(coordinates: line.coordinates)
-                    .stroke(
-                        line.color,
-                        style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)
-                    )
-            }
+            RouteTrailStyle.trail(tracker.route)
 
             if let start = tracker.route.first?.coordinate {
                 Annotation("Start", coordinate: start) {
@@ -31,7 +20,7 @@ struct LiveRouteMap: View {
                 }
             }
 
-            if tracker.authorizationStatus == .authorizedAlways || tracker.authorizationStatus == .authorizedWhenInUse {
+            if tracker.canRecordLocation && tracker.state != .paused && tracker.idleUpdatesEnabled {
                 UserAnnotation(anchor: .center) { _ in
                     ZStack {
                         Circle()
@@ -51,116 +40,36 @@ struct LiveRouteMap: View {
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .ignoresSafeArea(edges: .top)
-        .overlay {
-            LinearGradient(
-                colors: [TokyoTheme.background.opacity(0.72), .clear, TokyoTheme.background.opacity(0.45)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
-        }
-        .overlay(alignment: .top) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("trackme")
-                        .font(.system(size: 13, weight: .black, design: .rounded))
-                        .tracking(3)
-                        .foregroundStyle(TokyoTheme.cyan)
-                    Text(statusDescription)
-                        .font(.caption)
-                        .foregroundStyle(TokyoTheme.primaryText.opacity(0.72))
-                }
-                Spacer()
-                HStack(spacing: 7) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 7, height: 7)
-                        .shadow(
-                            color: tracker.displayStatus == .live ? statusColor.opacity(0.7) : .clear,
-                            radius: 7
-                        )
-                    Text(statusLabel)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(TokyoTheme.primaryText)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 7)
-                .background(TokyoTheme.background.opacity(0.78))
-                .clipShape(Capsule())
-                .overlay {
-                    Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1)
-                }
+        .overlay(alignment: .topLeading) {
+            if tracker.state != .idle {
+                Text(statusDescription)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(TokyoTheme.background.opacity(0.92), in: Capsule())
+                    .padding(16)
             }
-            .padding(.horizontal, 20)
-            .safeAreaPadding(.top, 12)
         }
         .overlay(alignment: .bottomTrailing) {
-            Button(action: recenter) {
-                Image(systemName: "location.fill")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(TokyoTheme.primaryText)
-                    .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Circle())
-                    .overlay {
-                        Circle().stroke(Color.white.opacity(0.12), lineWidth: 1)
-                    }
-            }
+            if tracker.canRecordLocation {
+                Button(action: recenter) {
+                    Image(systemName: "location.fill")
+                        .frame(width: 44, height: 44)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
                 .accessibilityLabel("Recenter map")
                 .padding(16)
-        }
-    }
-
-    private var statusLabel: String {
-        switch tracker.displayStatus {
-        case .locationNeeded: "LOCATION"
-        case .locationOff: "OFF"
-        case .finding: "FINDING"
-        case .ready: "READY"
-        case .live: "LIVE"
-        case .paused: "PAUSED"
-        case .weakSignal: "WEAK GPS"
-        case .signalLost: "GPS LOST"
+            }
         }
     }
 
     private var statusDescription: String {
-        switch tracker.displayStatus {
-        case .locationNeeded:
-            return "Enable location to get ready"
-        case .locationOff:
-            return "Location access is off"
-        case .finding:
-            return "Finding GPS signal"
-        case .ready:
-            return "Ready to \(tracker.activity.title.lowercased())"
-        case .live:
-            return "Tracking your \(tracker.activity.title.lowercased())"
-        case .paused:
-            return "\(tracker.activity.title) paused"
-        case .weakSignal:
-            return "GPS signal is weak"
-        case .signalLost:
-            return "Waiting for GPS to return"
+        if tracker.state == .paused { return "\(tracker.activity.title) paused" }
+        switch tracker.gpsStatus {
+        case .finding: return "Finding GPS signal"
+        case .ready: return "Tracking your \(tracker.activity.title.lowercased())"
+        case .weak: return "GPS signal is weak"
+        case .lost: return "Waiting for GPS to return"
         }
     }
-
-    private var statusColor: Color {
-        switch tracker.displayStatus {
-        case .locationNeeded, .locationOff:
-            return TokyoTheme.secondaryText
-        case .finding:
-            return TokyoTheme.violet
-        case .ready:
-            return TokyoTheme.cyan
-        case .live:
-            return TokyoTheme.magenta
-        case .paused:
-            return TokyoTheme.violet
-        case .weakSignal, .signalLost:
-            return TokyoTheme.amber
-        }
-    }
-
 }

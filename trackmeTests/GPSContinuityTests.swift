@@ -145,11 +145,23 @@ final class GPSContinuityTests: XCTestCase {
         tracker.startDate = start
         send(tracker, latitude: 41, seconds: 1)
         send(tracker, latitude: 41, seconds: 10, accuracy: 100)
+        tracker.saveActiveDraft()
         let draft = try XCTUnwrap(store.draft)
         let restored = try JSONDecoder().decode(ActiveWorkoutDraft.self, from: JSONEncoder().encode(draft))
 
         XCTAssertEqual(restored.lastRawLocationUpdateAt, start.addingTimeInterval(10))
         XCTAssertEqual(restored.lastUsableLocationUpdateAt, start.addingTimeInterval(1))
+
+        store.draft = restored
+        store.draft?.checkpointDate = start.addingTimeInterval(10)
+        let manager = SignalTestLocationManager()
+        manager.authorizationStatus = .authorizedWhenInUse
+        let resumed = LocationTracker(manager: manager, activeDraftStore: store)
+        defer { resumed.discard() }
+        XCTAssertTrue(resumed.restoreActiveWorkoutIfAvailable(now: start.addingTimeInterval(11)))
+        XCTAssertEqual(resumed.gpsStatus, .weak)
+        resumed.refreshSignalTimeout(now: start.addingTimeInterval(22))
+        XCTAssertEqual(resumed.gpsStatus, .lost)
     }
 
     func testLegacyDraftWithOnlyPoorRecentFixesRestoresWithNewAnchor() throws {
@@ -158,7 +170,7 @@ final class GPSContinuityTests: XCTestCase {
         let legacy = ActiveWorkoutDraft(
             state: .tracking, activity: .walk, startDate: start, pausedAt: nil,
             pausedDuration: 0, pauses: [], startsNewSegment: false, elapsed: 60,
-            distance: 20, route: [point], lastAcceptedLocation: point, lastReadyLocation: point,
+            distance: 20, route: [point], lastReadyLocation: point,
             lastRawLocationUpdateAt: start.addingTimeInterval(60)
         )
         let encoded = try JSONEncoder().encode(legacy)
@@ -227,5 +239,101 @@ final class GPSContinuityTests: XCTestCase {
             course: -1, courseAccuracy: -1, speed: 1.2, speedAccuracy: 0.2,
             timestamp: start.addingTimeInterval(seconds)
         )
+    }
+}
+
+extension GPSContinuityTests {
+    func testIsolatedJumpAndRepeatedJitterCannotCreateWorkout() {
+        for meters in [6.0, 60.0] {
+            let recorder = tracker()
+            for index in 0...8 {
+                let offset = index.isMultiple(of: 2) ? 0 : meters / 111_111
+                send(recorder, latitude: 41 + offset, seconds: Double(index), accuracy: 10)
+            }
+            XCTAssertEqual(recorder.distance, 0)
+            XCTAssertFalse(recorder.hasMeaningfulWorkout)
+        }
+    }
+
+    func testRepeatedBadFixesAfterStandingStillDoNotMoveTheRoute() {
+        let recorder = tracker()
+        for second in 0...60 {
+            send(recorder, latitude: 41, seconds: Double(second))
+        }
+        for second in 61...70 {
+            send(recorder, latitude: 41.000_6, seconds: Double(second))
+        }
+        XCTAssertEqual(recorder.gpsStatus, .weak)
+        send(recorder, latitude: 41.000_1, seconds: 71)
+        XCTAssertEqual(recorder.route.count, 2)
+        XCTAssertEqual(recorder.distance, 11.1, accuracy: 0.1)
+        XCTAssertEqual(recorder.gpsStatus, .ready)
+    }
+
+    func testInaccurateReadingCannotShortenTheIntervalOfARun() {
+        let recorder = tracker()
+        send(recorder, latitude: 41, seconds: 0)
+        send(recorder, latitude: 41.01, seconds: 9, accuracy: 100)
+        for second in 10...15 {
+            send(recorder, latitude: 41 + Double(second) * 0.000_03, seconds: Double(second))
+        }
+        XCTAssertEqual(recorder.distance, 50, accuracy: 5)
+        XCTAssertEqual(recorder.route.routeSegments.count, 1)
+        XCTAssertEqual(recorder.gpsStatus, .ready)
+    }
+
+    func testSustainedFastRunRecordsFullDistance() {
+        let recorder = tracker()
+        recorder.activity = .run
+        for index in 0...6 {
+            send(recorder, latitude: 41 + Double(index) * 0.000_18, seconds: Double(index * 3))
+        }
+        XCTAssertEqual(recorder.distance, 120, accuracy: 1)
+        XCTAssertEqual(recorder.route.routeSegments.count, 1)
+    }
+
+    func testFastTurnKeepsBothLegs() {
+        let recorder = tracker()
+        send(recorder, latitude: 41, seconds: 0)
+        send(recorder, latitude: 41.000_18, seconds: 3)
+        let turn = CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 41.000_18, longitude: -86.999_76),
+            altitude: 0, horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: start.addingTimeInterval(6)
+        )
+        recorder.processLocationUpdates([turn], receivedAt: turn.timestamp)
+        XCTAssertEqual(recorder.distance, 40, accuracy: 0.5)
+        XCTAssertEqual(recorder.route.count, 3)
+    }
+
+    func testLessAccurateWalkAccumulatesSmallStepsAndCrossesSaveThreshold() {
+        let recorder = tracker()
+        for index in 0...5 {
+            send(recorder, latitude: 41 + Double(index) * 0.000_04, seconds: Double(index * 3), accuracy: 10)
+        }
+        XCTAssertEqual(recorder.distance, 13.3, accuracy: 0.1)
+        XCTAssertFalse(recorder.hasMeaningfulWorkout)
+        send(recorder, latitude: 41.000_24, seconds: 18, accuracy: 10)
+        XCTAssertEqual(recorder.distance, 26.65, accuracy: 0.1)
+        XCTAssertTrue(recorder.hasMeaningfulWorkout)
+    }
+
+    func testAltitudeChangeAloneCannotAddDistance() {
+        let recorder = tracker()
+        send(recorder, latitude: 41, seconds: 0)
+        let fix = CLLocation(
+            coordinate: .init(latitude: 41, longitude: -87), altitude: 100,
+            horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: start.addingTimeInterval(15)
+        )
+        recorder.processLocationUpdates([fix], receivedAt: fix.timestamp)
+        XCTAssertEqual(recorder.distance, 0)
+        XCTAssertEqual(recorder.gpsStatus, .ready)
+    }
+
+    func testModerateFixClearsTransportError() {
+        let recorder = tracker()
+        recorder.errorMessage = "Network failure"
+        send(recorder, latitude: 41, seconds: 1, accuracy: 35)
+        XCTAssertNil(recorder.errorMessage)
+        XCTAssertEqual(recorder.gpsStatus, .weak)
     }
 }

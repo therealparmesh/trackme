@@ -28,7 +28,7 @@ final class RouteMapRenderingTests: XCTestCase {
             routePoint(latitude: 41.01, longitude: -87, startsNewSegment: false)
         ]
 
-        let region = RouteMapCamera.region(fitting: route)
+        let region = try XCTUnwrap(RouteMapCamera.position(fitting: route).region)
 
         XCTAssertEqual(region.center.latitude, 41.005, accuracy: 0.000_001)
         XCTAssertEqual(region.center.longitude, -87.005, accuracy: 0.000_001)
@@ -36,13 +36,24 @@ final class RouteMapRenderingTests: XCTestCase {
         XCTAssertGreaterThan(region.span.longitudeDelta, 0.01)
     }
 
-    func testRouteMapCameraKeepsShortRoutesTight() {
+    func testCrossingDateLineKeepsBothEndsInALocalRegion() throws {
+        let route = [
+            routePoint(latitude: 0, longitude: 179.999, startsNewSegment: true),
+            routePoint(latitude: 0, longitude: -179.999, startsNewSegment: false)
+        ]
+        let region = try XCTUnwrap(RouteMapCamera.position(fitting: route).region)
+        XCTAssertEqual(abs(region.center.longitude), 180, accuracy: 0.000_001)
+        XCTAssertGreaterThan(region.span.longitudeDelta, 0.002)
+        XCTAssertLessThan(region.span.longitudeDelta, 0.003)
+    }
+
+    func testRouteMapCameraKeepsShortRoutesTight() throws {
         let route = [
             routePoint(latitude: 41, startsNewSegment: true),
             routePoint(latitude: 41.000_4, startsNewSegment: false)
         ]
 
-        let region = RouteMapCamera.region(fitting: route)
+        let region = try XCTUnwrap(RouteMapCamera.position(fitting: route).region)
 
         XCTAssertLessThan(region.span.latitudeDelta, 0.002)
         XCTAssertLessThan(region.span.longitudeDelta, 0.002)
@@ -57,5 +68,14 @@ final class RouteMapRenderingTests: XCTestCase {
             location: CLLocation(latitude: latitude, longitude: longitude),
             startsNewSegment: startsNewSegment
         )
+    }
+}
+
+extension RouteMapRenderingTests {
+    func testOneLinePerContinuousSegment() {
+        let route = (0...320).map { index in
+            routePoint(latitude: 41 + Double(index) / 10_000, startsNewSegment: index == 0)
+        }
+        XCTAssertEqual(RouteTrailStyle.lines(from: route).map(\.coordinates.count), [321])
     }
 }

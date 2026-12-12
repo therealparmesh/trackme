@@ -3,33 +3,6 @@ import Foundation
 import Observation
 
 @MainActor
-protocol LocationManagerClient: AnyObject {
-    var authorizationStatus: CLAuthorizationStatus { get }
-    var accuracyAuthorization: CLAccuracyAuthorization { get }
-    var delegate: CLLocationManagerDelegate? { get set }
-    var activityType: CLActivityType { get set }
-    var desiredAccuracy: CLLocationAccuracy { get set }
-    var distanceFilter: CLLocationDistance { get set }
-    var pausesLocationUpdatesAutomatically: Bool { get set }
-    var allowsBackgroundLocationUpdates: Bool { get set }
-    var showsBackgroundLocationIndicator: Bool { get set }
-
-    func requestWhenInUseAuthorization()
-    func startUpdatingLocation()
-    func stopUpdatingLocation()
-}
-
-extension CLLocationManager: LocationManagerClient {}
-
-enum LocationDisplayStatus: Equatable {
-    case locationNeeded, locationOff, finding, ready, live, paused, weakSignal, signalLost
-}
-
-enum GPSStatus: Equatable {
-    case finding, ready, weak, lost
-}
-
-@MainActor
 @Observable
 final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate {
     enum State {
@@ -40,9 +13,16 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
 
     @ObservationIgnored let manager: LocationManagerClient
     @ObservationIgnored private let activeDraftStore: ActiveWorkoutDraftStoring
+    var idleUpdatesEnabled = true
+    var recoveryMessage: String?
+    var storageWarning: String?
+    var recoveryBlocked = false
+    private var sessionID = UUID()
+    @ObservationIgnored private var lastCheckpoint: Date?
     var lastAcceptedLocation: CLLocation?
     var lastReadyLocation: CLLocation?
     var lastRawLocationUpdateAt: Date?
+    var lastTrackingFixAt: Date?
     var lastUsableLocationUpdateAt: Date?
     var routeAnchorNotBefore: Date?
     var startDate: Date?
@@ -80,12 +60,24 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
     }
 
     var averagePace: TimeInterval {
-        guard distance > 0 else { return 0 }
-        return elapsed / (distance / 1_609.344)
+        MetricFormatter.averagePace(elapsed, distance: distance)
+    }
+
+    func setIdleUpdates(_ enabled: Bool) {
+        idleUpdatesEnabled = enabled
+        guard state == .idle else { return }
+        if enabled {
+            prepareForWorkout()
+        } else {
+            stopUpdates()
+            lastReadyLocation = nil
+            lastRawLocationUpdateAt = nil
+            gpsStatus = .finding
+        }
     }
 
     func prepareForWorkout() {
-        guard state == .idle else { return }
+        guard state == .idle, idleUpdatesEnabled else { return }
 
         switch authorizationStatus {
         case .authorizedAlways, .authorizedWhenInUse:
@@ -106,42 +98,35 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
         }
     }
 
-    func requestStartupLocationAccess() {
-        guard state == .idle else { return }
-        guard authorizationStatus == .notDetermined else {
-            prepareForWorkout()
-            return
-        }
-        guard !isRequestingAuthorization else { return }
-        errorMessage = nil
-        gpsStatus = .finding
+    private func requestLocationAccess() {
+        guard authorizationStatus == .notDetermined, !isRequestingAuthorization else { return }
         isRequestingAuthorization = true
         manager.requestWhenInUseAuthorization()
     }
 
     func start() {
-        guard state == .idle else { return }
-        guard isReadyToStart else {
-            requestStartupLocationAccess()
+        guard state == .idle, idleUpdatesEnabled, !recoveryBlocked else { return }
+        if authorizationStatus == .notDetermined {
+            requestLocationAccess()
             return
         }
+        guard isReadyToStart, let fix = lastReadyLocation else { return }
         clearSession()
         errorMessage = nil
         let now = Date.now
+        sessionID = UUID()
+        storageWarning = nil
         startDate = now
         lastUsableLocationUpdateAt = now
-        // Use the same recent fix that enabled Start so the first leg is recorded.
-        if let lastReadyLocation, now.timeIntervalSince(lastReadyLocation.timestamp) <= 5 {
-            append(lastReadyLocation, timestamp: now)
-        }
-        beginTracking()
+        append(fix, timestamp: now)
+        beginTracking(signal: .ready)
     }
 
     func pause(now: Date = .now) {
         guard state == .tracking else { return }
+        pausedAt = recordingDate(now)
         updateElapsed(at: now)
         state = .paused
-        pausedAt = now
         breakRouteForSignalGap()
         stopUpdates()
         saveActiveDraft()
@@ -151,23 +136,29 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
         guard state == .paused else { return }
         guard canRecordLocation else {
             errorMessage = locationPermissionMessage
+            requestLocationAccess()
             return
         }
         errorMessage = nil
+        recoveryMessage = nil
         let resumedAt = Date.now
         if let pausedAt {
+            guard resumedAt >= pausedAt else {
+                recoveryMessage = "Check your iPhone clock before resuming, or finish the saved portion."
+                return
+            }
             pausedDuration += resumedAt.timeIntervalSince(pausedAt)
             pauses.append(WorkoutPause(startDate: pausedAt, endDate: resumedAt))
         }
         self.pausedAt = nil
         breakRouteForSignalGap(notBefore: resumedAt)
         lastUsableLocationUpdateAt = resumedAt
-        beginTracking()
+        beginTracking(signal: .finding)
     }
 
-    private func beginTracking() {
+    private func beginTracking(signal: GPSStatus) {
         state = .tracking
-        gpsStatus = .finding
+        gpsStatus = signal
         beginLocationUpdatesIfAuthorized(background: true)
         startClock()
         saveActiveDraft()
@@ -175,13 +166,10 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
 
     func finish(save: (WorkoutSnapshot) throws -> Void) rethrows -> WorkoutSnapshot? {
         guard let startDate, state != .idle, hasMeaningfulWorkout else { return nil }
-        let endDate = Date.now
-        var pauses = pauses
-        if let pausedAt {
-            pauses.append(WorkoutPause(startDate: pausedAt, endDate: endDate))
-        }
+        let endDate = pausedAt ?? recordingDate(.now)
 
         let snapshot = WorkoutSnapshot(
+            id: sessionID,
             activity: activity,
             startDate: startDate,
             endDate: endDate,
@@ -192,18 +180,37 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
             pauses: pauses
         )
         try save(snapshot)
-        discard()
+        closeSession(saved: true)
         return snapshot
     }
 
     func discard() {
+        closeSession(saved: false)
+    }
+
+    private func closeSession(saved: Bool) {
+        do {
+            try activeDraftStore.clear()
+            storageWarning = nil
+        } catch {
+            if !saved && state == .tracking { pause() }
+            storageWarning = saved ? "Workout saved. Its recovery file could not be removed."
+                : "Could not discard the workout. Try again."
+            if !saved { return }
+        }
+        recoveryMessage = nil
+        if gpsStatus == .lost || gpsStatus == .weak { lastReadyLocation = nil }
         stopUpdates()
         state = .idle
         clearSession()
-        activeDraftStore.clear()
         errorMessage = nil
-        restoreIdleReadiness()
-        prepareForWorkout()
+        if idleUpdatesEnabled {
+            restoreIdleReadiness()
+            prepareForWorkout()
+        } else {
+            lastReadyLocation = nil
+            gpsStatus = .finding
+        }
     }
 
     private func startClock() {
@@ -223,8 +230,14 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
         }
     }
 
+    // A wall-clock correction must not erase time already shown or invalidate a draft.
+    private func recordingDate(_ date: Date) -> Date {
+        guard let startDate else { return date }
+        return max(date, startDate.addingTimeInterval(elapsed + pausedDuration))
+    }
+
     private func updateElapsed(at date: Date) {
-        elapsed = activeDuration(at: date)
+        elapsed = max(elapsed, activeDuration(at: date))
     }
 
     private func activeDuration(at date: Date) -> TimeInterval {
@@ -234,6 +247,7 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
 
     private func clearSession() {
         stopTimers()
+        lastCheckpoint = nil
         lastAcceptedLocation = nil
         startDate = nil
         pausedAt = nil
@@ -241,6 +255,7 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
         pauses = []
         routeAnchorNotBefore = nil
         lastRawLocationUpdateAt = nil
+        lastTrackingFixAt = nil
         lastUsableLocationUpdateAt = nil
         elapsed = 0
         distance = 0
@@ -254,7 +269,7 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
         readinessTask = nil
     }
 
-    private func stopUpdates() {
+    func stopUpdates() {
         stopTimers()
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
@@ -262,37 +277,41 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
     }
 
     static let locationAccessMessage =
-        "Location access is off. Allow it in iPhone Settings to map and measure your workout."
+        "Allow location access while using trackme."
     static let preciseLocationMessage =
-        "Turn on Precise Location in iPhone Settings to map and measure your workout."
+        "Turn on Precise Location for trackme."
 }
 
 extension LocationTracker {
     @discardableResult
-    func restoreActiveWorkoutIfAvailable(now: Date = .now) -> Bool {
-        guard state == .idle, let draft = activeDraftStore.load() else { return false }
-
-        activity = draft.activity
-        startDate = draft.startDate
-        pausedAt = draft.pausedAt
-        pausedDuration = draft.pausedDuration
-        pauses = draft.pauses
-        elapsed = draft.elapsed
-        distance = draft.distance
-        route = draft.route
-        lastAcceptedLocation = draft.startsNewSegment ? nil : draft.lastAcceptedLocation?.location
-        lastReadyLocation = draft.lastReadyLocation?.location ?? lastAcceptedLocation
-        lastRawLocationUpdateAt = draft.lastRawLocationUpdateAt
-        lastUsableLocationUpdateAt = draft.lastUsableLocationUpdateAt
-            ?? lastAcceptedLocation?.timestamp ?? lastReadyLocation?.timestamp
-        routeAnchorNotBefore = nil
-        errorMessage = locationPermissionMessage
-
+    func restoreActiveWorkoutIfAvailable(
+        now: Date = .now, alreadySaved: (UUID) throws -> Bool = { _ in false }
+    ) -> Bool {
+        guard state == .idle else { return false }
+        recoveryBlocked = false
+        storageWarning = nil
+        let draft: ActiveWorkoutDraft
+        do {
+            guard let loaded = try activeDraftStore.load() else { return false }
+            if let id = loaded.sessionID, try alreadySaved(id) {
+                try activeDraftStore.clear()
+                return false
+            }
+            try loaded.validate()
+            draft = loaded
+        } catch {
+            recoveryBlocked = true
+            storageWarning = "Could not open your last workout. Its recovery file is untouched."
+            return false
+        }
+        apply(draft)
         switch draft.state {
         case .tracking:
             state = .tracking
-            guard canRecordLocation else {
-                pause(now: now)
+            let checkpoint = draft.checkpoint
+            if !canRecordLocation || checkpoint > now || GPSPointFilter.signalTimedOut(since: checkpoint, now: now) {
+                recoveryMessage = "Recovered workout. Recording stopped at the last checkpoint."
+                pause(now: checkpoint)
                 return true
             }
             if GPSPointFilter.signalTimedOut(since: lastUsableLocationUpdateAt, now: now) {
@@ -302,7 +321,7 @@ extension LocationTracker {
                 routeAnchorNotBefore = now
             }
             updateElapsed(at: now)
-            beginTracking()
+            beginTracking(signal: recoveredSignal)
             return true
         case .paused:
             stopUpdates()
@@ -315,15 +334,51 @@ extension LocationTracker {
         return true
     }
 
-    func saveActiveDraft() {
+    private func apply(_ draft: ActiveWorkoutDraft) {
+        sessionID = draft.sessionID ?? UUID()
+        activity = draft.activity
+        startDate = draft.startDate
+        pausedAt = draft.pausedAt
+        pausedDuration = draft.pausedDuration
+        pauses = draft.pauses
+        distance = draft.distance
+        route = draft.route
+        lastAcceptedLocation = draft.startsNewSegment ? nil : draft.route.last?.location
+        lastReadyLocation = draft.lastReadyLocation?.location
+        lastRawLocationUpdateAt = draft.lastRawLocationUpdateAt
+        lastTrackingFixAt = draft.lastTrackingFixAt ?? draft.lastRawLocationUpdateAt
+        lastUsableLocationUpdateAt = draft.lastUsableLocationUpdateAt
+            ?? lastAcceptedLocation?.timestamp ?? lastReadyLocation?.timestamp
+        routeAnchorNotBefore = nil
+        errorMessage = locationPermissionMessage
+    }
+
+    func saveActiveDraft(checkpoint: Bool = false) {
+        let date = Date.now
+        if checkpoint, let lastCheckpoint, (0..<10).contains(date.timeIntervalSince(lastCheckpoint)) { return }
         guard let draft = activeDraft else { return }
-        activeDraftStore.save(draft)
+        lastCheckpoint = date
+        let warning = "Recovery unavailable. Keep the app open until you save your workout."
+        if checkpoint {
+            activeDraftStore.checkpoint(draft) { [weak self] saved in
+                guard let self, self.lastCheckpoint == date, self.state == .tracking else { return }
+                self.storageWarning = saved ? nil : warning
+            }
+        } else {
+            do {
+                try activeDraftStore.save(draft)
+                storageWarning = nil
+            } catch {
+                lastCheckpoint = nil
+                storageWarning = warning
+            }
+        }
     }
 
     private var activeDraft: ActiveWorkoutDraft? {
-        guard let startDate, let draftState = activeDraftState else { return nil }
+        guard let startDate, state != .idle else { return nil }
         return ActiveWorkoutDraft(
-            state: draftState,
+            state: state == .tracking ? .tracking : .paused,
             activity: activity,
             startDate: startDate,
             pausedAt: pausedAt,
@@ -333,25 +388,13 @@ extension LocationTracker {
             elapsed: elapsed,
             distance: distance,
             route: route,
-            lastAcceptedLocation: lastAcceptedLocation.map {
-                RoutePoint(location: $0, startsNewSegment: false)
-            },
             lastReadyLocation: lastReadyLocation.map {
                 RoutePoint(location: $0, startsNewSegment: false)
             },
             lastRawLocationUpdateAt: lastRawLocationUpdateAt,
-            lastUsableLocationUpdateAt: lastUsableLocationUpdateAt
+            lastTrackingFixAt: lastTrackingFixAt,
+            lastUsableLocationUpdateAt: lastUsableLocationUpdateAt,
+            sessionID: sessionID, checkpointDate: recordingDate(.now)
         )
-    }
-
-    private var activeDraftState: ActiveWorkoutDraft.State? {
-        switch state {
-        case .idle:
-            return nil
-        case .tracking:
-            return .tracking
-        case .paused:
-            return .paused
-        }
     }
 }

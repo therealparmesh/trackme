@@ -39,14 +39,15 @@ struct RoutePoint: Codable {
     init(location: CLLocation, startsNewSegment: Bool, timestamp: Date? = nil) {
         latitude = location.coordinate.latitude
         longitude = location.coordinate.longitude
-        altitude = location.altitude
+        altitude = location.altitude.isFinite ? location.altitude : 0
         self.timestamp = timestamp ?? location.timestamp
         horizontalAccuracy = location.horizontalAccuracy
-        verticalAccuracy = location.verticalAccuracy
-        course = location.course
-        courseAccuracy = location.courseAccuracy
-        speed = location.speed
-        speedAccuracy = location.speedAccuracy
+        verticalAccuracy = location.altitude.isFinite && location.verticalAccuracy.isFinite
+            ? location.verticalAccuracy : -1
+        course = location.course.isFinite ? location.course : -1
+        courseAccuracy = location.course.isFinite && location.courseAccuracy.isFinite ? location.courseAccuracy : -1
+        speed = location.speed.isFinite ? location.speed : -1
+        speedAccuracy = location.speed.isFinite && location.speedAccuracy.isFinite ? location.speedAccuracy : -1
         self.startsNewSegment = startsNewSegment
     }
 
@@ -54,7 +55,9 @@ struct RoutePoint: Codable {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
-    var location: CLLocation {
+    var location: CLLocation { location(endingBy: .distantFuture) }
+
+    func location(endingBy end: Date) -> CLLocation {
         CLLocation(
             coordinate: coordinate,
             altitude: altitude,
@@ -64,12 +67,18 @@ struct RoutePoint: Codable {
             courseAccuracy: courseAccuracy,
             speed: speed,
             speedAccuracy: speedAccuracy,
-            timestamp: timestamp
+            timestamp: min(timestamp, end)
         )
     }
 }
 
 extension Array where Element == RoutePoint {
+    func validateCoordinates() throws {
+        guard allSatisfy({ CLLocationCoordinate2DIsValid($0.coordinate) }) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+    }
+
     var routeSegments: [[RoutePoint]] {
         reduce(into: []) { segments, point in
             if segments.isEmpty || point.startsNewSegment {
@@ -102,14 +111,40 @@ struct ActiveWorkoutDraft: Codable {
     let elapsed: TimeInterval
     let distance: Double
     let route: [RoutePoint]
-    let lastAcceptedLocation: RoutePoint?
     let lastReadyLocation: RoutePoint?
     let lastRawLocationUpdateAt: Date?
+    var lastTrackingFixAt: Date?
     var lastUsableLocationUpdateAt: Date?
+    var sessionID: UUID?
+    var checkpointDate: Date?
+
+    var checkpoint: Date {
+        // Older drafts stored elapsed time and the most recent measurement separately.
+        checkpointDate ?? max(startDate.addingTimeInterval(elapsed + pausedDuration),
+                              lastRawLocationUpdateAt ?? startDate)
+    }
+
+    func validate() throws {
+        try route.validateCoordinates()
+        guard (state == .paused) == (pausedAt != nil),
+              distance >= 0, elapsed >= 0, pausedDuration >= 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        var previous = startDate
+        for pause in pauses {
+            guard pause.startDate >= previous, pause.endDate >= pause.startDate else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            previous = pause.endDate
+        }
+        guard (pausedAt ?? checkpointDate ?? previous) >= previous else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+    }
 }
 
 struct WorkoutSnapshot: Identifiable {
-    let id = UUID()
+    var id = UUID()
     let activity: ActivityKind
     let startDate: Date
     let endDate: Date
@@ -118,10 +153,6 @@ struct WorkoutSnapshot: Identifiable {
     let elevationGain: Double
     let route: [RoutePoint]
     let pauses: [WorkoutPause]
-
-    var hasMeaningfulDistance: Bool {
-        WorkoutPathFilter.isMeaningful(distance: distance)
-    }
 }
 
 @Model
@@ -132,17 +163,21 @@ final class WorkoutRecord {
     var duration: TimeInterval
     var distance: Double
     var elevationGain: Double
-    var healthKitWorkoutUUIDString: String?
+    private var healthKitWorkoutUUIDString: String?
+    var endDate: Date?
+    var pauseData: Data?
+    var needsHealthSync: Bool?
     @Attribute(.externalStorage) var routeData: Data
 
-    init(snapshot: WorkoutSnapshot, healthKitWorkoutID: UUID? = nil) throws {
+    init(snapshot: WorkoutSnapshot) throws {
         id = snapshot.id
+        endDate = snapshot.endDate
+        pauseData = try JSONEncoder().encode(snapshot.pauses)
         activityRawValue = snapshot.activity.rawValue
         startDate = snapshot.startDate
         duration = snapshot.duration
         distance = snapshot.distance
         elevationGain = snapshot.elevationGain
-        healthKitWorkoutUUIDString = healthKitWorkoutID?.uuidString
         routeData = try JSONEncoder().encode(snapshot.route)
     }
 
@@ -151,17 +186,27 @@ final class WorkoutRecord {
     }
 
     var route: [RoutePoint] {
-        do {
-            return try JSONDecoder().decode([RoutePoint].self, from: routeData)
-        } catch {
-            assertionFailure("Unable to decode workout route: \(error)")
-            return []
-        }
+        (try? decodedRoute()) ?? []
+    }
+
+    private func decodedRoute() throws -> [RoutePoint] {
+        let points = try JSONDecoder().decode([RoutePoint].self, from: routeData)
+        try points.validateCoordinates()
+        return points
+    }
+
+    func snapshot() throws -> WorkoutSnapshot {
+        guard let endDate, let pauseData else { throw CocoaError(.fileReadCorruptFile) }
+        return WorkoutSnapshot(
+            id: id, activity: activity, startDate: startDate, endDate: endDate,
+            duration: duration, distance: distance, elevationGain: elevationGain,
+            route: try decodedRoute(),
+            pauses: try JSONDecoder().decode([WorkoutPause].self, from: pauseData)
+        )
     }
 
     var averagePace: TimeInterval {
-        guard distance > 0 else { return 0 }
-        return duration / (distance / 1_609.344)
+        MetricFormatter.averagePace(duration, distance: distance)
     }
 
     var healthKitWorkoutID: UUID? {

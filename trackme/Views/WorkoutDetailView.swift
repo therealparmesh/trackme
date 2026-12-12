@@ -6,8 +6,11 @@ struct WorkoutDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(HealthKitService.self) private var health
     let workout: WorkoutRecord
+    @State private var route: [RoutePoint]?
+    @State private var hasElevation = false
     @State private var isConfirmingDelete = false
     @State private var isDeleting = false
+    @State private var retriedSync = false
     @State private var isShowingDeleteError = false
     @State private var deleteErrorMessage = "The workout is still in your history. Try again."
 
@@ -16,10 +19,33 @@ struct WorkoutDetailView: View {
             TokyoTheme.background.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    WorkoutRouteMap(route: workout.route, height: 260)
+                    if let route {
+                        WorkoutRouteMap(route: route, height: 260)
+                    } else {
+                        ProgressView().frame(height: 260)
+                    }
+                    if workout.needsHealthSync == true {
+                        if health.busyWorkoutIDs.contains(workout.id) {
+                            ProgressView("Updating Apple Health")
+                        } else if route?.isEmpty == true {
+                            Text("Health sync is unavailable because the saved route could not be read.")
+                        } else if health.isConnected {
+                            if retriedSync {
+                                Text("Sync failed. Your workout is still saved on this iPhone.")
+                                    .foregroundStyle(TokyoTheme.amber)
+                            }
+                            Button("Retry incomplete Health sync") {
+                                retriedSync = health.sync(workout, in: modelContext) != nil
+                            }
+                        } else {
+                            Text("Connect Apple Health in Settings to retry this incomplete sync.")
+                        }
+                    } else if workout.healthKitWorkoutID != nil {
+                        Label("Saved to Apple Health", systemImage: "heart.fill")
+                    }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(workout.startDate, format: .dateTime.weekday(.wide).month(.wide).day())
+                        Text(workout.startDate, format: .dateTime.weekday(.wide).month(.wide).day().year())
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(TokyoTheme.primaryText)
                         Text(workout.startDate, format: .dateTime.hour().minute())
@@ -31,12 +57,18 @@ struct WorkoutDetailView: View {
                         distance: workout.distance,
                         duration: workout.duration,
                         averagePace: workout.averagePace,
-                        elevationGain: workout.elevationGain
+                        elevationGain: hasElevation ? workout.elevationGain : nil
                     )
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 40)
             }
+        }
+        .task(id: workout.id) {
+            guard route == nil else { return }
+            let points = workout.route
+            hasElevation = ElevationGainCalculator.hasElevation(points)
+            route = points
         }
         .navigationTitle(workout.activity.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -48,7 +80,7 @@ struct WorkoutDetailView: View {
                     Button("Delete workout", systemImage: "trash", role: .destructive) {
                         isConfirmingDelete = true
                     }
-                    .disabled(isDeleting || health.syncingWorkoutIDs.contains(workout.id))
+                    .disabled(isDeleting || health.busyWorkoutIDs.contains(workout.id))
                 } label: {
                     Image(systemName: "ellipsis")
                         .accessibilityLabel("Workout options")
@@ -57,7 +89,10 @@ struct WorkoutDetailView: View {
             }
         }
         .alert("Delete this workout?", isPresented: $isConfirmingDelete) {
-            Button("Delete workout", role: .destructive, action: deleteWorkout)
+            if workout.healthReference != nil && health.isConnected {
+                Button("Delete from both", role: .destructive) { deleteWorkout(includingHealth: true) }
+            }
+            Button("Delete only from trackme", role: .destructive) { deleteWorkout(includingHealth: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(deleteConfirmationMessage)
@@ -70,42 +105,46 @@ struct WorkoutDetailView: View {
     }
 
     private var deleteConfirmationMessage: String {
-        if workout.healthKitWorkoutID != nil {
-            return "This removes the workout and route from trackme and Apple Health. It cannot be undone."
+        if workout.healthReference != nil {
+            return "Deleting only from trackme leaves any Apple Health data in place. This cannot be undone."
         }
         return "This removes the workout and route from trackme. It cannot be undone."
     }
 
-    private func deleteWorkout() {
-        guard !isDeleting, !health.syncingWorkoutIDs.contains(workout.id) else { return }
+    private func deleteWorkout(includingHealth: Bool) {
+        guard !isDeleting, !health.busyWorkoutIDs.contains(workout.id) else { return }
         isDeleting = true
         Task {
-            await deleteWorkoutAndSyncHealth()
-        }
-    }
-
-    private func deleteWorkoutAndSyncHealth() async {
-        if let healthKitWorkoutID = workout.healthKitWorkoutID {
-            let didDeleteFromHealth = await health.deleteWorkout(id: healthKitWorkoutID)
-            guard didDeleteFromHealth else {
-                isDeleting = false
-                deleteErrorMessage = "The workout is still in your history and Apple Health was not changed. Try again."
+            defer { isDeleting = false }
+            if includingHealth, !(await health.deleteWorkout(workout)) {
+                deleteErrorMessage = health.isConnected
+                    ? "Could not remove the workout from Apple Health. Your local copy is still saved."
+                    : "Reconnect Apple Health to remove this workout from Health."
                 isShowingDeleteError = true
                 return
             }
-        }
 
-        modelContext.delete(workout)
+            modelContext.delete(workout)
+            do {
+                try modelContext.save()
+                dismiss()
+            } catch {
+                modelContext.rollback()
+                deleteErrorMessage = includingHealth ? restoreAfterHealthDeletion()
+                    : "The workout is still in your history. Try again."
+                isShowingDeleteError = true
+            }
+        }
+    }
+
+    // A SwiftData rollback restores the old link, but can't undo the Health deletion.
+    private func restoreAfterHealthDeletion() -> String {
+        workout.clearHealthLink()
         do {
             try modelContext.save()
-            dismiss()
+            return "Removed from Health. The local workout could not be deleted. Try again."
         } catch {
-            modelContext.rollback()
-            deleteErrorMessage = workout.healthKitWorkoutID == nil
-                ? "The workout is still in your history. Try again."
-                : "The workout is still in your history, but its Apple Health copy may already be removed. Try again."
-            isShowingDeleteError = true
+            return "Removed from Health. Local sync status may be outdated."
         }
-        isDeleting = false
     }
 }

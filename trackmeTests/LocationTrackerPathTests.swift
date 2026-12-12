@@ -16,12 +16,34 @@ final class LocationTrackerPathTests: XCTestCase {
         tracker.start()
 
         let start = try XCTUnwrap(tracker.startDate)
+        let duplicate = location(latitude: 41.000_07, timestamp: start)
+        tracker.processLocationUpdates([duplicate], receivedAt: start)
+        XCTAssertEqual(tracker.distance, 0)
+
         let next = location(latitude: 41.000_1, timestamp: start.addingTimeInterval(8))
         tracker.processLocationUpdates([next], receivedAt: next.timestamp)
 
         XCTAssertEqual(tracker.route.first?.timestamp, start)
         XCTAssertEqual(tracker.route.count, 2)
         XCTAssertEqual(tracker.distance, 11.1, accuracy: 0.2)
+    }
+
+    func testClockRollbackDuringRecordingPreservesElapsedTimeAndRecoverableDraft() throws {
+        let store = InMemoryActiveWorkoutDraftStore()
+        let tracker = LocationTracker(manager: SignalTestLocationManager(), activeDraftStore: store)
+        let start = Date.now.addingTimeInterval(3_600)
+        tracker.startDate = start
+        tracker.state = .tracking
+        tracker.elapsed = 45
+        tracker.distance = 90
+
+        tracker.saveActiveDraft()
+        try XCTUnwrap(store.draft).validate()
+        tracker.pause()
+        XCTAssertEqual(tracker.elapsed, 45)
+        let workout = try XCTUnwrap(tracker.finish { _ in })
+        XCTAssertEqual(workout.endDate, start.addingTimeInterval(45))
+        XCTAssertEqual(workout.duration, 45)
     }
 
     func testManualResumeIgnoresLocationsCapturedDuringThePause() throws {
