@@ -1,7 +1,3 @@
 {
-    "indentation": { "spaces": 4 },
-    "lineLength": 116,
-    "multiElementCollectionTrailingCommas": false,
-    "indentSwitchCaseLabels": false,
-    "respectsExistingLineBreaks": true
+  "multiElementCollectionTrailingCommas": false
 }

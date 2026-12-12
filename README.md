@@ -31,6 +31,13 @@ xcodegen generate
 open trackme.xcodeproj
 ```
 
+Format the app and tests with the Swift formatter bundled with Xcode. The only
+formatting override keeps collection commas consistent with SwiftLint defaults.
+
+```sh
+xcrun swift-format format --in-place --recursive trackme trackmeTests trackmeUITests
+```
+
 ## Verification
 
 Run the shared trackme scheme with Product → Test in Xcode on an iPhone
