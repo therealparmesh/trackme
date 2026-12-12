@@ -38,6 +38,7 @@ simulator. For line coverage, enable Code Coverage for the Test action or run
 these commands after setting `SIMULATOR_ID` to the device ID from `xcrun simctl list devices available`.
 
 ```sh
+xcrun swift-format lint --strict --recursive trackme trackmeTests trackmeUITests
 swiftlint --strict
 xcodebuild test -scheme trackme -destination "id=$SIMULATOR_ID" -enableCodeCoverage YES
 ```

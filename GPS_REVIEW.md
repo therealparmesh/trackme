@@ -1,6 +1,6 @@
 # GPS recording review
 
-Updated on 2026-12-11 for the working version after 1.0.8.
+Updated on 2026-12-11 for trackme 1.0.9.
 This is a source and synthetic-replay review, not outdoor accuracy certification.
 
 ## Reference implementations
