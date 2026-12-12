@@ -99,6 +99,20 @@ extension GPSReadinessTimingTests {
     XCTAssertFalse(tracker.isReadyToStart)
   }
 
+  func testFinishingDoesNotLetAnOlderCallbackReplaceTheCurrentFix() {
+    let tracker = makeTracker()
+    let now = Date.now
+    tracker.processLocationUpdates([location(at: now)], receivedAt: now)
+    tracker.start()
+    tracker.distance = 30
+    tracker.pause()
+    XCTAssertNotNil(tracker.finish { _ in })
+    tracker.processLocationUpdates(
+      [location(at: now.addingTimeInterval(-1), accuracy: 80)], receivedAt: now)
+    XCTAssertTrue(tracker.isReadyToStart)
+    XCTAssertEqual(tracker.mapFocusLocation?.timestamp, now)
+  }
+
   func testTenSecondOldFixCannotEnableStart() {
     let tracker = makeTracker()
     let now = Date.now

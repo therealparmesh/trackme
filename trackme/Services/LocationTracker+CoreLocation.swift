@@ -70,13 +70,12 @@ extension LocationTracker {
     for location in locations {
       let previous = lastRawLocationUpdateAt ?? lastAcceptedLocation?.timestamp
       guard GPSPointFilter.isValidSample(location, since: startDate, now: receivedAt),
-        location.timestamp > (previous ?? .distantPast),
-        location.timestamp >= (routeAnchorNotBefore ?? startDate)
+        location.timestamp > (previous ?? .distantPast)
       else { continue }
 
       // Decide route continuity from measurement time, even for delayed batches.
       if signalHasTimedOut(at: location.timestamp) {
-        breakRouteForSignalGap()
+        lastAcceptedLocation = nil
       }
       let usable = record(location)
       lastRawLocationUpdateAt = location.timestamp
@@ -109,11 +108,16 @@ extension LocationTracker {
       return true
     }
 
-    let seconds = fix.timestamp.timeIntervalSince(previous ?? anchor.timestamp)
+    let interval = fix.timestamp.timeIntervalSince(previous ?? anchor.timestamp)
     let meters = fix.distance(from: anchor)
-    guard meters <= GPSPointFilter.maximumDisplacement(after: seconds) else { return false }
+    guard
+      GPSPointFilter.isPlausible(
+        fix, from: lastUsableFix ?? anchor, leg: meters, interval: interval)
+    else { return false }
     if meters >= GPSPointFilter.samplingDistance(for: fix) {
       append(fix, leg: meters)
+    } else {
+      lastUsableFix = fix
     }
     return true
   }
@@ -158,7 +162,7 @@ extension LocationTracker {
 
   private func updateReadiness(from locations: [CLLocation], now: Date) {
     let latest = now.addingTimeInterval(GPSPointFilter.futureTimestampTolerance)
-    let eligible = locations.filter { $0.timestamp <= latest }
+    let eligible = locations.lazy.filter { $0.timestamp <= latest }
     guard let readyLocation = eligible.max(by: { $0.timestamp < $1.timestamp }),
       readyLocation.timestamp > (lastRawLocationUpdateAt ?? .distantPast)
     else { return }
@@ -181,17 +185,12 @@ extension LocationTracker {
     let point = RoutePoint(
       location: location, startsNewSegment: previous == nil, timestamp: timestamp)
     lastAcceptedLocation = timestamp == nil ? location : point.location
+    lastUsableFix = lastAcceptedLocation
     route.append(point)
-    routeAnchorNotBefore = nil
   }
 
   private func markSignalWeak() {
     if gpsStatus != .lost { gpsStatus = .weak }
-  }
-
-  func breakRouteForSignalGap(notBefore date: Date? = nil) {
-    routeAnchorNotBefore = date
-    lastAcceptedLocation = nil
   }
 
   func restoreIdleReadiness() {

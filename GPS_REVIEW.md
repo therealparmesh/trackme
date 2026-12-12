@@ -1,6 +1,6 @@
 # GPS recording review
 
-Updated on 2026-12-11 for trackme 1.0.9.
+Updated on 2026-12-12 for trackme 1.0.9.
 This is a source and synthetic-replay review, not outdoor accuracy certification.
 
 ## Reference implementations
@@ -33,12 +33,13 @@ Instantaneous speed is also not an upper bound on travel over a preceding interv
 - Measure displacement from the last recorded point with Core Location's
   `distance(from:)`. Record a point once displacement reaches the current
   horizontal accuracy, bounded to 5–10 m. Reported speed is optional.
-- Reject displacement above 10 m plus 10 m/s times the interval since the
-  previous measurement within the 50 m accuracy limit. Poor readings cannot
-  shorten the time allowed for a real movement. The 10 m allowance covers the distance
-  since the last recorded point that may already have accumulated before
-  this interval. Repeated jumps cannot extend the interval. Rejected
-  measurements do not refresh the usable signal or add distance.
+- Reject movement above 10 m/s from the last usable fix, even when that fix
+  was too close to record. After restoring a draft, use the saved route point
+  until the next usable fix. Also limit displacement from the recorded point
+  to 10 m plus 10 m/s times the interval since the previous measurement within
+  the 50 m accuracy limit. This bounds repeated jumps without treating
+  unsampled steps as a sudden leap. Poor readings cannot shorten the interval.
+  Rejected measurements do not refresh the usable signal or add distance.
 - Keep the distance anchor separate from the latest usable measurement. Frequent
   stationary or slowly moving updates maintain signal continuity even when no
   new route point is needed.
@@ -62,7 +63,7 @@ Instantaneous speed is also not an upper bound on travel over a preceding interv
 | --- | --- |
 | 50 m recording accuracy | OpenTracks default; preserves recording availability in moderate reception. An accepted point can still be wrong. |
 | 5–10 m spatial sampling | Uses the spacing seen in OutRun and OpenTracks as lower and upper bounds. The accuracy adjustment is specific to trackme. |
-| 10 m/s jump check plus 10 m allowance | A conservative running-speed estimate plus one sampling interval. This is an app heuristic, not a Core Location guarantee. |
+| 10 m/s movement limit | A conservative running-speed estimate. Only the separate route displacement check allows an extra sampling interval (10 m). This is an app heuristic, not a Core Location guarantee. |
 | 25 m start accuracy | Existing stricter start/status policy; does not prevent recovery while recording. Not an industry standard. |
 | 20 s signal gap | Existing continuity policy; conservatively excludes unobserved travel. |
 | 5 s readiness lifetime and future tolerance | Existing freshness policies, not distance calibration constants. |
@@ -78,7 +79,8 @@ Elevation needs three usable samples within a segment and can still mistake nois
 
 Regression coverage includes slow walking with continuous fixes, missing and
 uncertain speed, moderate-accuracy recovery, pauses, delayed background batches,
-signal loss, duplicate timestamps, fast turns and repeated jumps, malformed recovery files,
+signal loss, stale callbacks after finishing, duplicate timestamps, fast turns,
+repeated jumps, malformed recovery files,
 HealthKit segment distances and deletion after an interrupted export.
 Simulator testing verifies lifecycle and saved-data consistency; it does not
 reproduce real receiver noise or validate outdoor distance accuracy.

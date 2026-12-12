@@ -10,9 +10,13 @@ enum GPSPointFilter {
   private static let maximumSampleSpacing: CLLocationDistance = 10
   private static let maximumRunningSpeed: CLLocationSpeed = 10
 
-  // The last recorded point can be up to one sampling interval behind the previous fix.
-  static func maximumDisplacement(after seconds: TimeInterval) -> CLLocationDistance {
-    maximumSampleSpacing + maximumRunningSpeed * seconds
+  static func isPlausible(
+    _ fix: CLLocation, from previous: CLLocation, leg: CLLocationDistance, interval: TimeInterval
+  ) -> Bool {
+    // Check actual movement even when the previous fix was too close to record.
+    let seconds = fix.timestamp.timeIntervalSince(previous.timestamp)
+    return fix.distance(from: previous) <= maximumRunningSpeed * seconds
+      && leg <= maximumSampleSpacing + maximumRunningSpeed * interval
   }
 
   static func samplingDistance(for fix: CLLocation) -> CLLocationDistance {
@@ -59,15 +63,10 @@ enum ElevationGainCalculator {
   private static let minimumClimb: CLLocationDistance = 3
 
   static func totalGain(from route: [RoutePoint]) -> CLLocationDistance {
-    route.routeSegments.reduce(0) { gain, segment in
-      gain + gainForSegment(segment)
+    route.routeSegments.reduce(0) { total, segment in
+      let samples = usableAltitudes(segment)
+      return total + gain(from: medianFilteredAltitudes(from: samples))
     }
-  }
-
-  private static func gainForSegment(_ segment: [RoutePoint]) -> CLLocationDistance {
-    let samples = usableAltitudes(segment)
-    let altitudes = medianFilteredAltitudes(from: samples)
-    return gain(from: altitudes)
   }
 
   private static func usableAltitudes(_ segment: [RoutePoint]) -> [RoutePoint] {

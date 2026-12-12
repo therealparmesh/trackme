@@ -50,11 +50,9 @@ final class LocationTrackerPathTests: XCTestCase {
   func testManualResumeIgnoresLocationsCapturedDuringThePause() throws {
     let manager = SignalTestLocationManager()
     manager.authorizationStatus = .authorizedWhenInUse
-    let tracker = LocationTracker(
-      manager: manager,
-      activeDraftStore: InMemoryActiveWorkoutDraftStore()
-    )
-    tracker.state = .paused
+    let store = InMemoryActiveWorkoutDraftStore()
+    let tracker = LocationTracker(manager: manager, activeDraftStore: store)
+    tracker.state = .tracking
     tracker.startDate = .now.addingTimeInterval(-60)
     tracker.distance = 20
     tracker.route = [
@@ -64,8 +62,9 @@ final class LocationTrackerPathTests: XCTestCase {
       )
     ]
 
+    tracker.pause(now: .now.addingTimeInterval(-10))
     tracker.resume()
-    let resumedAt = try XCTUnwrap(tracker.routeAnchorNotBefore)
+    let resumedAt = try XCTUnwrap(store.draft?.pauses.last?.endDate)
     let duringPause = location(latitude: 41.005, timestamp: resumedAt.addingTimeInterval(-1))
     let afterResume = location(latitude: 41.01, timestamp: resumedAt.addingTimeInterval(1))
     tracker.processLocationUpdates([duringPause, afterResume], receivedAt: afterResume.timestamp)

@@ -23,8 +23,8 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
   var lastReadyLocation: CLLocation?
   var lastRawLocationUpdateAt: Date?
   var lastTrackingFixAt: Date?
+  @ObservationIgnored var lastUsableFix: CLLocation?
   var lastUsableLocationUpdateAt: Date?
-  var routeAnchorNotBefore: Date?
   var startDate: Date?
   private var pausedAt: Date?
   private var pausedDuration: TimeInterval = 0
@@ -107,12 +107,14 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
       return
     }
     guard isReadyToStart, let fix = lastReadyLocation else { return }
+    stopTimers()
     clearSession()
     errorMessage = nil
     let now = Date.now
     sessionID = UUID()
     storageWarning = nil
     startDate = now
+    lastRawLocationUpdateAt = max(now, fix.timestamp)
     lastUsableLocationUpdateAt = now
     append(fix, timestamp: now)
     beginTracking(signal: .ready)
@@ -123,7 +125,7 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
     pausedAt = recordingDate(now)
     updateElapsed(at: now)
     state = .paused
-    breakRouteForSignalGap()
+    lastAcceptedLocation = nil
     stopUpdates()
     saveActiveDraft()
   }
@@ -147,7 +149,9 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
       pauses.append(WorkoutPause(startDate: pausedAt, endDate: resumedAt))
     }
     self.pausedAt = nil
-    breakRouteForSignalGap(notBefore: resumedAt)
+    lastAcceptedLocation = nil
+    lastRawLocationUpdateAt = resumedAt
+    lastReadyLocation = nil
     lastUsableLocationUpdateAt = resumedAt
     beginTracking(signal: .finding)
   }
@@ -244,16 +248,14 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
   }
 
   private func clearSession() {
-    stopTimers()
     lastCheckpoint = nil
     lastAcceptedLocation = nil
     startDate = nil
     pausedAt = nil
     pausedDuration = 0
     pauses = []
-    routeAnchorNotBefore = nil
-    lastRawLocationUpdateAt = nil
     lastTrackingFixAt = nil
+    lastUsableFix = nil
     lastUsableLocationUpdateAt = nil
     elapsed = 0
     distance = 0
@@ -309,11 +311,10 @@ extension LocationTracker {
         return true
       }
       if GPSPointFilter.signalTimedOut(since: lastUsableLocationUpdateAt, now: now) {
-        breakRouteForSignalGap(notBefore: now)
+        lastAcceptedLocation = nil
         lastUsableLocationUpdateAt = now
-      } else if lastAcceptedLocation == nil {
-        routeAnchorNotBefore = now
       }
+      if lastAcceptedLocation == nil { lastRawLocationUpdateAt = now }
       updateElapsed(at: now)
       beginTracking(signal: recoveredSignal)
       return true
@@ -344,7 +345,6 @@ extension LocationTracker {
     lastUsableLocationUpdateAt =
       draft.lastUsableLocationUpdateAt
       ?? lastAcceptedLocation?.timestamp ?? lastReadyLocation?.timestamp
-    routeAnchorNotBefore = nil
     errorMessage = locationPermissionMessage
   }
 

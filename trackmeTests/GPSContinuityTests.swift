@@ -213,7 +213,6 @@ final class GPSContinuityTests: XCTestCase {
 
   func testRecoveryRecordsWithModerateAccuracy() {
     let tracker = tracker()
-    tracker.routeAnchorNotBefore = start.addingTimeInterval(10)
     send(tracker, latitude: 41, seconds: 11, accuracy: 40)
     send(tracker, latitude: 41.000_3, seconds: 26, accuracy: 40)
     XCTAssertEqual(tracker.route.count, 2)
@@ -250,7 +249,7 @@ final class GPSContinuityTests: XCTestCase {
 
 extension GPSContinuityTests {
   func testIsolatedJumpAndRepeatedJitterCannotCreateWorkout() {
-    for meters in [6.0, 60.0] {
+    for meters in [6.0, 15.0, 60.0] {
       let recorder = tracker()
       for index in 0...8 {
         let offset = index.isMultiple(of: 2) ? 0 : meters / 111_111
