@@ -4,26 +4,34 @@ title: trackme Support
 
 # trackme support
 
-_Last updated: June 16, 2026_
+_Last updated: December 11, 2026_
 
 trackme is built to keep walk and run tracking simple: start a workout, move,
 finish, and review your history.
 
 ## Getting Started
 
-Open trackme, choose a walk or run, wait for the status to show READY, and tap
-Start. The app uses location while a workout is active so it can show your route
-and summarize the session afterward.
+Choose Walk or Run on Track. Tap Enable location if prompted, then allow
+precise location while using the app. Tap Start once the GPS fix is ready.
+Pause stops recording. Finish pauses the workout so you can save, resume or
+discard it. Saving requires at least 20 meters of recorded distance.
 
-You can pause, resume, finish, and delete workouts from the app. Saved workouts
-appear in History with simple summaries over time.
+After an interruption, a recording can restart automatically if the last
+checkpoint is at most 20 seconds old and precise location is available.
+Otherwise it opens paused at the checkpoint. Recent progress since that save
+may be missing. Resume starts a new segment. If your clock moved backward,
+check Date & Time in Settings before resuming. If recovery fails, choose Keep
+file and retry after unlocking your phone and checking available storage.
+
+History lists all saved workouts. The range picker changes the chart and
+totals. Open a workout to see the route or use its menu to delete it.
 
 ## Apple Health
 
-trackme can write completed workouts to Apple Health when permission is granted.
-If you delete a synced workout in trackme, the matching Apple Health workout,
-distance, and route are removed too. You can manage Health permissions in iPhone
-Settings or the Health app.
+Connect Apple Health in Settings and choose whether to sync new workouts.
+Open a workout marked Health sync incomplete in History to retry. Delete only from trackme
+keeps any Health copy. With Health access enabled, Delete from both removes
+the workout, distance and routes from Health too, even after an interrupted sync.
 
 ## Location
 

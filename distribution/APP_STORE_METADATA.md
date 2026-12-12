@@ -28,14 +28,16 @@ trackme keeps the experience focused:
 - Walk and run tracking
 - Live 2D route map
 - Simple workout summaries
-- Recent history and trends
+- Full workout history and distance trends
 - Apple Health support
 - Private, on-device workout history
 
-## What's New
+## What's New (draft for the next release)
 
-Improves distance recording for slow walks and helps route recording resume
-in moderate GPS reception. Simplifies GPS sampling for walks and runs.
+Review a workout before saving, browse all previous walks and runs, and
+retry interrupted Apple Health sync. This update also improves recovery,
+filters isolated GPS jumps and keeps workout controls accessible at larger
+text sizes.
 
 ## Keywords
 
@@ -43,7 +45,8 @@ walk,run,GPS,route,mileage,pace,elevation,workout,fitness,tracker
 
 ## Screenshots
 
-Upload three iPhone screenshots in this order:
+The images in `app-store-screenshots/` show the previous interface.
+Capture the current screens before submission in this order.
 
 1. Track
 2. History
