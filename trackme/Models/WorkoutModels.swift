@@ -58,9 +58,9 @@ struct RoutePoint: Codable {
     CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
   }
 
-  var location: CLLocation { location(endingBy: .distantFuture) }
+  var location: CLLocation { location(at: timestamp) }
 
-  func location(endingBy end: Date) -> CLLocation {
+  func location(at date: Date) -> CLLocation {
     CLLocation(
       coordinate: coordinate,
       altitude: altitude,
@@ -70,7 +70,7 @@ struct RoutePoint: Codable {
       courseAccuracy: courseAccuracy,
       speed: speed,
       speedAccuracy: speedAccuracy,
-      timestamp: min(timestamp, end)
+      timestamp: date
     )
   }
 }
@@ -116,7 +116,6 @@ struct ActiveWorkoutDraft: Codable {
   let route: [RoutePoint]
   let lastReadyLocation: RoutePoint?
   let lastRawLocationUpdateAt: Date?
-  var lastTrackingFixAt: Date?
   var lastUsableLocationUpdateAt: Date?
   var sessionID: UUID?
   var checkpointDate: Date?

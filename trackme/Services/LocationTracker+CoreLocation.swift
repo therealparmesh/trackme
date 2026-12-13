@@ -44,7 +44,7 @@ extension LocationTracker {
       if state == .tracking { pause() }
       if state == .idle {
         stopUpdates()
-        lastRawLocationUpdateAt = nil
+        lastLocationUpdateAt = nil
       }
       gpsStatus = .lost
       errorMessage = status == .notDetermined && state == .idle ? nil : locationPermissionMessage
@@ -53,10 +53,11 @@ extension LocationTracker {
 
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard canRecordLocation else { return }
-    processLocationUpdates(locations, receivedAt: .now)
+    processLocationUpdates(locations)
   }
 
-  func processLocationUpdates(_ locations: [CLLocation], receivedAt: Date) {
+  func processLocationUpdates(_ locations: [CLLocation], receivedAt: Date? = nil) {
+    let receivedAt = receivedAt ?? now()
     guard state != .paused else { return }
 
     if state == .idle {
@@ -66,60 +67,25 @@ extension LocationTracker {
     }
 
     guard let startDate else { return }
-    let previousUpdate = lastRawLocationUpdateAt
+    let previousUpdate = lastLocationUpdateAt
     for location in locations {
-      let previous = lastRawLocationUpdateAt ?? lastAcceptedLocation?.timestamp
-      guard GPSPointFilter.isValidSample(location, since: startDate, now: receivedAt),
+      let previous = lastLocationUpdateAt ?? lastAcceptedLocation?.timestamp
+      guard GPSPointFilter.isValid(location, now: receivedAt),
+        location.timestamp >= startDate,
         location.timestamp > (previous ?? .distantPast)
       else { continue }
 
-      // Decide route continuity from measurement time, even for delayed batches.
+      // Decide segment continuity from measurement timestamps, even for delayed batches.
       if signalHasTimedOut(at: location.timestamp) {
-        lastAcceptedLocation = nil
+        breakSegment()
       }
       let usable = record(location)
-      lastRawLocationUpdateAt = location.timestamp
+      lastLocationUpdateAt = location.timestamp
       if usable { lastUsableLocationUpdateAt = location.timestamp }
       updateLiveSignal(from: location, usable: usable, receivedAt: receivedAt)
     }
     refreshSignalTimeout(now: receivedAt)
-    if previousUpdate != lastRawLocationUpdateAt { saveActiveDraft(checkpoint: true) }
-  }
-
-  private func updateLiveSignal(from location: CLLocation, usable: Bool, receivedAt: Date) {
-    guard !GPSPointFilter.signalTimedOut(since: location.timestamp, now: receivedAt) else { return }
-    if usable { errorMessage = nil }
-    if usable && GPSPointFilter.hasReadyAccuracy(location) {
-      lastReadyLocation = location
-      gpsStatus = .ready
-    } else if gpsStatus != .lost || usable {
-      gpsStatus = .weak
-    }
-  }
-
-  // A stationary fix still counts as usable for signal continuity.
-  private func record(_ fix: CLLocation) -> Bool {
-    guard GPSPointFilter.hasTrackingAccuracy(fix) else { return false }
-    // Poor readings have no usable position. Accurate-looking jumps still bound the next interval.
-    let previous = lastTrackingFixAt
-    lastTrackingFixAt = fix.timestamp
-    guard let anchor = lastAcceptedLocation else {
-      append(fix)
-      return true
-    }
-
-    let interval = fix.timestamp.timeIntervalSince(previous ?? anchor.timestamp)
-    let meters = fix.distance(from: anchor)
-    guard
-      GPSPointFilter.isPlausible(
-        fix, from: lastUsableFix ?? anchor, leg: meters, interval: interval)
-    else { return false }
-    if meters >= GPSPointFilter.samplingDistance(for: fix) {
-      append(fix, leg: meters)
-    } else {
-      lastUsableFix = fix
-    }
-    return true
+    if previousUpdate != lastLocationUpdateAt { saveActiveDraft(checkpoint: true) }
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -146,57 +112,17 @@ extension LocationTracker {
     manager.startUpdatingLocation()
   }
 
-  func refreshSignalTimeout(now: Date = .now) {
+  func refreshSignalTimeout(now date: Date? = nil) {
     guard state == .tracking else { return }
-    if signalHasTimedOut(at: now) {
+    if signalHasTimedOut(at: date ?? now()) {
       gpsStatus = .lost
     }
   }
 
-  private func signalHasTimedOut(at date: Date) -> Bool {
-    GPSPointFilter.signalTimedOut(
-      since: lastUsableLocationUpdateAt ?? startDate,
-      now: date
-    )
-  }
-
-  private func updateReadiness(from locations: [CLLocation], now: Date) {
-    let latest = now.addingTimeInterval(GPSPointFilter.futureTimestampTolerance)
-    let eligible = locations.lazy.filter { $0.timestamp <= latest }
-    guard let readyLocation = eligible.max(by: { $0.timestamp < $1.timestamp }),
-      readyLocation.timestamp > (lastRawLocationUpdateAt ?? .distantPast)
-    else { return }
-    lastRawLocationUpdateAt = readyLocation.timestamp
-    if GPSPointFilter.isReadyFix(readyLocation, now: now) {
-      lastReadyLocation = readyLocation
-      errorMessage = nil
-      gpsStatus = .ready
-      scheduleReadinessExpiry(for: readyLocation)
-    } else {
-      lastReadyLocation = nil
-      gpsStatus = .weak
-      cancelReadinessExpiry()
-    }
-  }
-
-  func append(_ location: CLLocation, timestamp: Date? = nil, leg: CLLocationDistance = 0) {
-    let previous = lastAcceptedLocation
-    distance += leg
-    let point = RoutePoint(
-      location: location, startsNewSegment: previous == nil, timestamp: timestamp)
-    lastAcceptedLocation = timestamp == nil ? location : point.location
-    lastUsableFix = lastAcceptedLocation
-    route.append(point)
-  }
-
-  private func markSignalWeak() {
-    if gpsStatus != .lost { gpsStatus = .weak }
-  }
-
   func restoreIdleReadiness() {
-    if canRecordLocation, let lastReadyLocation, GPSPointFilter.isReadyFix(lastReadyLocation) {
+    if let fix = lastReadyLocation, canRecordLocation, GPSPointFilter.isReadyFix(fix, now: now()) {
       gpsStatus = .ready
-      scheduleReadinessExpiry(for: lastReadyLocation)
+      scheduleReadinessExpiry(for: fix)
     } else {
       gpsStatus = .finding
       cancelReadinessExpiry()
@@ -210,13 +136,79 @@ extension LocationTracker {
     }
   }
 
+  private func record(_ fix: CLLocation) -> Bool {
+    guard GPSPointFilter.hasTrackingAccuracy(fix) else { return false }
+    guard let anchor = lastAcceptedLocation else {
+      append(fix)
+      return true
+    }
+    guard GPSPointFilter.isPlausible(fix, from: lastUsableLocation ?? anchor) else {
+      return false
+    }
+    let meters = fix.distance(from: anchor)
+    if meters >= GPSPointFilter.samplingDistance(for: fix) {
+      append(fix, leg: meters)
+    } else {
+      // Refresh usable position so stationary or slow movement keeps signal continuity.
+      lastUsableLocation = fix
+    }
+    return true
+  }
+
+  private func updateLiveSignal(from location: CLLocation, usable: Bool, receivedAt: Date) {
+    guard !GPSPointFilter.signalTimedOut(since: location.timestamp, now: receivedAt) else {
+      return
+    }
+    if usable { errorMessage = nil }
+    if usable && GPSPointFilter.hasReadyAccuracy(location) {
+      lastReadyLocation = location
+      gpsStatus = .ready
+    } else if gpsStatus != .lost || usable {
+      gpsStatus = .weak
+    }
+  }
+
+  private func signalHasTimedOut(at date: Date) -> Bool {
+    GPSPointFilter.signalTimedOut(since: lastUsableLocationUpdateAt ?? startDate, now: date)
+  }
+
+  private func updateReadiness(from locations: [CLLocation], now date: Date) {
+    let latest = date.addingTimeInterval(GPSPointFilter.futureTimestampTolerance)
+    if let lastLocationUpdateAt, lastLocationUpdateAt > latest {
+      self.lastLocationUpdateAt = nil
+    }
+    let eligible = locations.lazy.filter { $0.timestamp <= latest }
+    guard let candidate = eligible.max(by: { $0.timestamp < $1.timestamp }),
+      candidate.timestamp > (lastLocationUpdateAt ?? .distantPast)
+    else { return }
+    lastLocationUpdateAt = candidate.timestamp
+    if GPSPointFilter.isReadyFix(candidate, now: date) {
+      lastReadyLocation = candidate
+      errorMessage = nil
+      gpsStatus = .ready
+      scheduleReadinessExpiry(for: candidate)
+    } else if date < GPSPointFilter.readyExpiration(for: candidate) {
+      lastReadyLocation = nil
+      gpsStatus = .weak
+      cancelReadinessExpiry()
+    } else {
+      lastReadyLocation = nil
+      if gpsStatus == .ready { gpsStatus = .finding }
+      cancelReadinessExpiry()
+    }
+  }
+
+  private func markSignalWeak() {
+    if gpsStatus != .lost { gpsStatus = .weak }
+  }
+
   private func scheduleReadinessExpiry(for location: CLLocation) {
     readinessTask?.cancel()
-    let expiresAt = GPSPointFilter.readyFixExpiration(for: location)
+    let expiresAt = GPSPointFilter.readyExpiration(for: location)
+    let delay = max(0, expiresAt.timeIntervalSince(now()))
     readinessTask = Task { [weak self] in
       do {
-        // Cached fixes have only the remainder of their lifetime left.
-        try await Task.sleep(for: .seconds(max(0, expiresAt.timeIntervalSinceNow)))
+        try await Task.sleep(for: .seconds(delay))
       } catch {
         return
       }

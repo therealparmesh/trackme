@@ -215,7 +215,7 @@ extension TrackView {
 
   private func moveMapToCurrentFocus() {
     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-      camera = TrackMapCamera.position(focusing: tracker.mapFocusLocation)
+      camera = RouteMapCamera.position(focusing: tracker.mapFocusLocation)
     }
   }
 
@@ -290,4 +290,10 @@ extension TrackView {
     guard hapticControls else { return }
     UIImpactFeedbackGenerator(style: style).impactOccurred()
   }
+}
+
+private enum TrackAlert: String, Identifiable {
+  case discard
+  case saveFailure
+  var id: String { rawValue }
 }

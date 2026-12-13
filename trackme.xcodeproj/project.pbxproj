@@ -8,40 +8,34 @@
 
 /* Begin PBXBuildFile section */
 		0229E20AC04BC89597293C6A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = DC3B6FFD8E39F47128D27584 /* PrivacyInfo.xcprivacy */; };
-		0AFBB05D9EA529A44671D651 /* TrackMapCameraTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23FB4BDEAAACE5A17EDE036B /* TrackMapCameraTests.swift */; };
 		121445528FB97B2B1E65DEFF /* trackmeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54002C049C774112A8FF705E /* trackmeApp.swift */; };
-		1528F240F7B5A4F635211C71 /* RouteMapRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 604FB12052E0B458D4F4C528 /* RouteMapRenderingTests.swift */; };
 		1977540F0336BE581C6BAB05 /* SharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63CB49029013F5A735109857 /* SharedComponents.swift */; };
 		2435C2241D451239CC0BECBB /* TokyoTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F3454C15AD8D0F4143EA98C /* TokyoTheme.swift */; };
+		2D7B24C510FBD27AB100A31B /* HealthKitSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E1E6BB4E224EA1219553B71 /* HealthKitSyncTests.swift */; };
 		30515F85751F0827C160BE60 /* GPSTestDoubles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83155D63996FF922D6623870 /* GPSTestDoubles.swift */; };
+		33CDCD577711C11807AC9FF7 /* WorkoutRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 814CCE8B1AD98CA3BFCA742A /* WorkoutRecoveryTests.swift */; };
 		3902EA5A60AF2E0F7B253CDD /* WorkoutMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED8EDDC5918E1200F8BB05E4 /* WorkoutMetrics.swift */; };
 		3E8D62A7D23DEC59401EF853 /* ActiveWorkoutDraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FE5C83C04D436E73329D3D3 /* ActiveWorkoutDraftStore.swift */; };
 		42DA90921E1E22E6E2F60AB5 /* LocationTracker+CoreLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC16B2326727495FDD192616 /* LocationTracker+CoreLocation.swift */; };
-		50405DD8BAB0C77B1E28A25B /* LocationTrackerSignalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9A351E752FBE5E9356182E0 /* LocationTrackerSignalTests.swift */; };
 		50E0AA6E73B181539DDC3DBA /* WorkoutModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B112E6F5C23CD7B22D2037DB /* WorkoutModels.swift */; };
-		564A6D742CF56554B7F70B80 /* TrackmeCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5F5A560B820E2E9AF9BA587 /* TrackmeCoreTests.swift */; };
-		6646287183F2DF02B8758239 /* WorkoutMetricsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83DEC4F5C151761F36D7B7FD /* WorkoutMetricsTests.swift */; };
+		64BCAE7D436604132C39280F /* MapCameraAndRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6DA1A0AB3E16DCF1D18524F /* MapCameraAndRouteTests.swift */; };
 		6D70F4A0973DA6A1DC5CD218 /* WorkoutFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EBE99F96E8FEA4CF74688B7 /* WorkoutFlowTests.swift */; };
-		6FBE3DBFF7588FBDF426FAB6 /* TrackAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24C35352E5890EA613AC35B5 /* TrackAlert.swift */; };
-		83BDC927C4D98D6F1AF26E98 /* GPSPointFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D947C7443C40E0C7D0D82B48 /* GPSPointFilterTests.swift */; };
+		77C0E20F1373C5B877F9EA6D /* GPSTrackingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B847E7378DD864F5FF2E266E /* GPSTrackingTests.swift */; };
 		84FCF248DB63552E63B5BAF2 /* HealthKitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E29D36091886F154B3E8189 /* HealthKitService.swift */; };
 		8A662BDF855940504DB678CA /* WorkoutDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12E0F930A6CBED0189F3BC7D /* WorkoutDetailView.swift */; };
 		8AFEBC650174DC9C78B7ECA5 /* RouteTrailStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2351EC5F6B7C7891E1D4874E /* RouteTrailStyle.swift */; };
-		8B03D7EB35F181CB476F1322 /* LocationTracker+Status.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9AD2902889E246BC97F4D03 /* LocationTracker+Status.swift */; };
 		8FAE957AE0788F1C79D83D5B /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7F50A7FFDE61C0FF67A4F7 /* SettingsView.swift */; };
-		936345EBFDF7ED653B225DA3 /* GPSContinuityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35687B9510744853CE6F6F7B /* GPSContinuityTests.swift */; };
 		93C619CC7FD61868BB0433A5 /* LiveRouteMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13180EEF65C99F09DAF7928B /* LiveRouteMap.swift */; };
 		99E4E6916B649AD05ECEA696 /* InsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9573FC4465D2A3BB0441CA29 /* InsightsView.swift */; };
 		9C548E205493ABE0EC687109 /* TrackControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 715F957143AD3A0788FBF11A /* TrackControls.swift */; };
 		A75F1CF0B7A92B922944EF84 /* UITestWorkout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B18937379DC1C7F8B050ACA /* UITestWorkout.swift */; };
 		A876F3537C84E79D6A415E51 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50709CAC5DE23FE87EEBE58B /* AppTab.swift */; };
-		B3A5B496682C84BFE58A76B8 /* GPSReadinessTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3782E8182A8A933A795B057B /* GPSReadinessTimingTests.swift */; };
 		B71989917B55B6B982B3BF5B /* TrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35AB80661B7E5C813CD3E1A8 /* TrackView.swift */; };
 		B90B6C4AEE235CAA4658FEF0 /* LocationTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44ACD41C9D162DBB0D3F23BB /* LocationTracker.swift */; };
-		BAC4F941A84258B04EBD4A12 /* TrackMapCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D350D05AD8665C24B78C48 /* TrackMapCamera.swift */; };
-		C8F45F7F0D6EED807F0A8069 /* GPSLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66509E992C3412781EC0126 /* GPSLifecycleTests.swift */; };
+		CE5AD0030E0B0B9270863BF3 /* GPSLifecycleAndReadinessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9371B729A3AE1FD9AB2850EC /* GPSLifecycleAndReadinessTests.swift */; };
+		D50F02C56BE1F2A6C99A1611 /* LocationTracker+Recovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0604FB9886C67B9B465B257 /* LocationTracker+Recovery.swift */; };
 		DC31A3D00F85EC16E1A456BB /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FECB8017213FD98E0AD914AA /* RootView.swift */; };
-		E92F2AFDB90A48E9D3D90940 /* LocationTrackerPathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D185FC7D5AAAF41037F0A1BE /* LocationTrackerPathTests.swift */; };
+		E275C21F06889BDFCDEFE027 /* CoreModelsAndFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA9024B76F3F33BB844D20D /* CoreModelsAndFormattingTests.swift */; };
 		F73B0A56F683588A52D5D9B7 /* RouteMapCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6834A28BCA527ADF294116FD /* RouteMapCamera.swift */; };
 		FD2B33C60D11DD24C29086F0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8A3E64160E586A265BACDF4C /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -68,12 +62,9 @@
 		12E0F930A6CBED0189F3BC7D /* WorkoutDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutDetailView.swift; sourceTree = "<group>"; };
 		13180EEF65C99F09DAF7928B /* LiveRouteMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRouteMap.swift; sourceTree = "<group>"; };
 		2351EC5F6B7C7891E1D4874E /* RouteTrailStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteTrailStyle.swift; sourceTree = "<group>"; };
-		23FB4BDEAAACE5A17EDE036B /* TrackMapCameraTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackMapCameraTests.swift; sourceTree = "<group>"; };
-		24C35352E5890EA613AC35B5 /* TrackAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackAlert.swift; sourceTree = "<group>"; };
+		2E1E6BB4E224EA1219553B71 /* HealthKitSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitSyncTests.swift; sourceTree = "<group>"; };
 		2FE5C83C04D436E73329D3D3 /* ActiveWorkoutDraftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveWorkoutDraftStore.swift; sourceTree = "<group>"; };
-		35687B9510744853CE6F6F7B /* GPSContinuityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSContinuityTests.swift; sourceTree = "<group>"; };
 		35AB80661B7E5C813CD3E1A8 /* TrackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackView.swift; sourceTree = "<group>"; };
-		3782E8182A8A933A795B057B /* GPSReadinessTimingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSReadinessTimingTests.swift; sourceTree = "<group>"; };
 		3F3454C15AD8D0F4143EA98C /* TokyoTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokyoTheme.swift; sourceTree = "<group>"; };
 		44ACD41C9D162DBB0D3F23BB /* LocationTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationTracker.swift; sourceTree = "<group>"; };
 		4744F97EE83F62DBBDA163C6 /* trackmeUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = trackmeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -82,29 +73,26 @@
 		54002C049C774112A8FF705E /* trackmeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = trackmeApp.swift; sourceTree = "<group>"; };
 		5A7F50A7FFDE61C0FF67A4F7 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		5EBE99F96E8FEA4CF74688B7 /* WorkoutFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutFlowTests.swift; sourceTree = "<group>"; };
-		604FB12052E0B458D4F4C528 /* RouteMapRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMapRenderingTests.swift; sourceTree = "<group>"; };
 		63CB49029013F5A735109857 /* SharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedComponents.swift; sourceTree = "<group>"; };
 		6834A28BCA527ADF294116FD /* RouteMapCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMapCamera.swift; sourceTree = "<group>"; };
 		6D54E80565367FFC81BFF194 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		715F957143AD3A0788FBF11A /* TrackControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackControls.swift; sourceTree = "<group>"; };
+		814CCE8B1AD98CA3BFCA742A /* WorkoutRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutRecoveryTests.swift; sourceTree = "<group>"; };
 		83155D63996FF922D6623870 /* GPSTestDoubles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSTestDoubles.swift; sourceTree = "<group>"; };
-		83DEC4F5C151761F36D7B7FD /* WorkoutMetricsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutMetricsTests.swift; sourceTree = "<group>"; };
 		8A3E64160E586A265BACDF4C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9371B729A3AE1FD9AB2850EC /* GPSLifecycleAndReadinessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSLifecycleAndReadinessTests.swift; sourceTree = "<group>"; };
 		9400A8660D5B38F6658D0830 /* trackme.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = trackme.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9573FC4465D2A3BB0441CA29 /* InsightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsView.swift; sourceTree = "<group>"; };
-		A0D350D05AD8665C24B78C48 /* TrackMapCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackMapCamera.swift; sourceTree = "<group>"; };
-		A9A351E752FBE5E9356182E0 /* LocationTrackerSignalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationTrackerSignalTests.swift; sourceTree = "<group>"; };
 		B112E6F5C23CD7B22D2037DB /* WorkoutModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutModels.swift; sourceTree = "<group>"; };
-		B5F5A560B820E2E9AF9BA587 /* TrackmeCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackmeCoreTests.swift; sourceTree = "<group>"; };
+		B847E7378DD864F5FF2E266E /* GPSTrackingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSTrackingTests.swift; sourceTree = "<group>"; };
 		C26883FE06FD17D1171B3035 /* trackme.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = trackme.entitlements; sourceTree = "<group>"; };
+		C6DA1A0AB3E16DCF1D18524F /* MapCameraAndRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapCameraAndRouteTests.swift; sourceTree = "<group>"; };
 		C79670021FA80A4739C0F30E /* trackmeTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = trackmeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		C9AD2902889E246BC97F4D03 /* LocationTracker+Status.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LocationTracker+Status.swift"; sourceTree = "<group>"; };
-		D185FC7D5AAAF41037F0A1BE /* LocationTrackerPathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationTrackerPathTests.swift; sourceTree = "<group>"; };
-		D947C7443C40E0C7D0D82B48 /* GPSPointFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSPointFilterTests.swift; sourceTree = "<group>"; };
 		DC3B6FFD8E39F47128D27584 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		E66509E992C3412781EC0126 /* GPSLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSLifecycleTests.swift; sourceTree = "<group>"; };
+		DEA9024B76F3F33BB844D20D /* CoreModelsAndFormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreModelsAndFormattingTests.swift; sourceTree = "<group>"; };
 		EC16B2326727495FDD192616 /* LocationTracker+CoreLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LocationTracker+CoreLocation.swift"; sourceTree = "<group>"; };
 		ED8EDDC5918E1200F8BB05E4 /* WorkoutMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutMetrics.swift; sourceTree = "<group>"; };
+		F0604FB9886C67B9B465B257 /* LocationTracker+Recovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LocationTracker+Recovery.swift"; sourceTree = "<group>"; };
 		FECB8017213FD98E0AD914AA /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -141,7 +129,7 @@
 				4E29D36091886F154B3E8189 /* HealthKitService.swift */,
 				44ACD41C9D162DBB0D3F23BB /* LocationTracker.swift */,
 				EC16B2326727495FDD192616 /* LocationTracker+CoreLocation.swift */,
-				C9AD2902889E246BC97F4D03 /* LocationTracker+Status.swift */,
+				F0604FB9886C67B9B465B257 /* LocationTracker+Recovery.swift */,
 				ED8EDDC5918E1200F8BB05E4 /* WorkoutMetrics.swift */,
 			);
 			path = Services;
@@ -184,9 +172,7 @@
 				2351EC5F6B7C7891E1D4874E /* RouteTrailStyle.swift */,
 				5A7F50A7FFDE61C0FF67A4F7 /* SettingsView.swift */,
 				63CB49029013F5A735109857 /* SharedComponents.swift */,
-				24C35352E5890EA613AC35B5 /* TrackAlert.swift */,
 				715F957143AD3A0788FBF11A /* TrackControls.swift */,
-				A0D350D05AD8665C24B78C48 /* TrackMapCamera.swift */,
 				35AB80661B7E5C813CD3E1A8 /* TrackView.swift */,
 				12E0F930A6CBED0189F3BC7D /* WorkoutDetailView.swift */,
 			);
@@ -206,17 +192,13 @@
 		ED52E8A1D31968C0A56EA32F /* trackmeTests */ = {
 			isa = PBXGroup;
 			children = (
-				35687B9510744853CE6F6F7B /* GPSContinuityTests.swift */,
-				E66509E992C3412781EC0126 /* GPSLifecycleTests.swift */,
-				D947C7443C40E0C7D0D82B48 /* GPSPointFilterTests.swift */,
-				3782E8182A8A933A795B057B /* GPSReadinessTimingTests.swift */,
+				DEA9024B76F3F33BB844D20D /* CoreModelsAndFormattingTests.swift */,
+				9371B729A3AE1FD9AB2850EC /* GPSLifecycleAndReadinessTests.swift */,
 				83155D63996FF922D6623870 /* GPSTestDoubles.swift */,
-				D185FC7D5AAAF41037F0A1BE /* LocationTrackerPathTests.swift */,
-				A9A351E752FBE5E9356182E0 /* LocationTrackerSignalTests.swift */,
-				604FB12052E0B458D4F4C528 /* RouteMapRenderingTests.swift */,
-				23FB4BDEAAACE5A17EDE036B /* TrackMapCameraTests.swift */,
-				B5F5A560B820E2E9AF9BA587 /* TrackmeCoreTests.swift */,
-				83DEC4F5C151761F36D7B7FD /* WorkoutMetricsTests.swift */,
+				B847E7378DD864F5FF2E266E /* GPSTrackingTests.swift */,
+				2E1E6BB4E224EA1219553B71 /* HealthKitSyncTests.swift */,
+				C6DA1A0AB3E16DCF1D18524F /* MapCameraAndRouteTests.swift */,
+				814CCE8B1AD98CA3BFCA742A /* WorkoutRecoveryTests.swift */,
 			);
 			path = trackmeTests;
 			sourceTree = "<group>";
@@ -346,7 +328,7 @@
 				99E4E6916B649AD05ECEA696 /* InsightsView.swift in Sources */,
 				93C619CC7FD61868BB0433A5 /* LiveRouteMap.swift in Sources */,
 				42DA90921E1E22E6E2F60AB5 /* LocationTracker+CoreLocation.swift in Sources */,
-				8B03D7EB35F181CB476F1322 /* LocationTracker+Status.swift in Sources */,
+				D50F02C56BE1F2A6C99A1611 /* LocationTracker+Recovery.swift in Sources */,
 				B90B6C4AEE235CAA4658FEF0 /* LocationTracker.swift in Sources */,
 				DC31A3D00F85EC16E1A456BB /* RootView.swift in Sources */,
 				F73B0A56F683588A52D5D9B7 /* RouteMapCamera.swift in Sources */,
@@ -354,9 +336,7 @@
 				8FAE957AE0788F1C79D83D5B /* SettingsView.swift in Sources */,
 				1977540F0336BE581C6BAB05 /* SharedComponents.swift in Sources */,
 				2435C2241D451239CC0BECBB /* TokyoTheme.swift in Sources */,
-				6FBE3DBFF7588FBDF426FAB6 /* TrackAlert.swift in Sources */,
 				9C548E205493ABE0EC687109 /* TrackControls.swift in Sources */,
-				BAC4F941A84258B04EBD4A12 /* TrackMapCamera.swift in Sources */,
 				B71989917B55B6B982B3BF5B /* TrackView.swift in Sources */,
 				A75F1CF0B7A92B922944EF84 /* UITestWorkout.swift in Sources */,
 				8A662BDF855940504DB678CA /* WorkoutDetailView.swift in Sources */,
@@ -370,17 +350,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				936345EBFDF7ED653B225DA3 /* GPSContinuityTests.swift in Sources */,
-				C8F45F7F0D6EED807F0A8069 /* GPSLifecycleTests.swift in Sources */,
-				83BDC927C4D98D6F1AF26E98 /* GPSPointFilterTests.swift in Sources */,
-				B3A5B496682C84BFE58A76B8 /* GPSReadinessTimingTests.swift in Sources */,
+				E275C21F06889BDFCDEFE027 /* CoreModelsAndFormattingTests.swift in Sources */,
+				CE5AD0030E0B0B9270863BF3 /* GPSLifecycleAndReadinessTests.swift in Sources */,
 				30515F85751F0827C160BE60 /* GPSTestDoubles.swift in Sources */,
-				E92F2AFDB90A48E9D3D90940 /* LocationTrackerPathTests.swift in Sources */,
-				50405DD8BAB0C77B1E28A25B /* LocationTrackerSignalTests.swift in Sources */,
-				1528F240F7B5A4F635211C71 /* RouteMapRenderingTests.swift in Sources */,
-				0AFBB05D9EA529A44671D651 /* TrackMapCameraTests.swift in Sources */,
-				564A6D742CF56554B7F70B80 /* TrackmeCoreTests.swift in Sources */,
-				6646287183F2DF02B8758239 /* WorkoutMetricsTests.swift in Sources */,
+				77C0E20F1373C5B877F9EA6D /* GPSTrackingTests.swift in Sources */,
+				2D7B24C510FBD27AB100A31B /* HealthKitSyncTests.swift in Sources */,
+				64BCAE7D436604132C39280F /* MapCameraAndRouteTests.swift in Sources */,
+				33CDCD577711C11807AC9FF7 /* WorkoutRecoveryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

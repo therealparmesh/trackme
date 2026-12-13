@@ -10,7 +10,6 @@ enum TokyoTheme {
   static let amber = Color(red: 1.00, green: 0.74, blue: 0.33)
   static let primaryText = Color(red: 0.96, green: 0.97, blue: 1.00)
   static let secondaryText = Color(red: 0.57, green: 0.61, blue: 0.72)
-
 }
 
 enum AppPreferenceKey {

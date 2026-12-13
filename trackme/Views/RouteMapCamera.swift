@@ -5,6 +5,14 @@ enum RouteMapCamera {
   private static let minimumMapSizeMeters: CLLocationDistance = 90
   private static let paddingRatio = 0.10
 
+  static func position(focusing location: CLLocation?) -> MapCameraPosition {
+    guard let location else {
+      return .userLocation(followsHeading: false, fallback: .automatic)
+    }
+    return .camera(
+      MapCamera(centerCoordinate: location.coordinate, distance: 750, heading: 0, pitch: 0))
+  }
+
   static func position(fitting route: [RoutePoint]) -> MapCameraPosition {
     guard let first = route.first else { return .automatic }
     let origin = MKMapPoint(first.coordinate)

@@ -32,6 +32,9 @@ protocol HealthStoreClient: AnyObject {
 
 @MainActor
 final class LiveHealthStoreClient: HealthStoreClient {
+  private static let routeBatchSize = 500
+  private static let segmentMetadataKey = "com.parmscript.trackme.segment"
+
   private let store = HKHealthStore()
 
   var isHealthDataAvailable: Bool {
@@ -47,38 +50,98 @@ final class LiveHealthStoreClient: HealthStoreClient {
   }
 
   func save(_ snapshot: WorkoutSnapshot) async throws -> UUID {
+    guard snapshot.endDate >= snapshot.startDate else {
+      throw HealthSyncError.invalidWorkout
+    }
     let identifier = snapshot.id.uuidString
     let segments = Self.routeSegments(for: snapshot)
     let workout: HKWorkout
-    if let match = try await self.workout(for: .external(snapshot.id)) {
+    if let match = try await workouts(for: .external(snapshot.id)).first {
       workout = match
     } else {
       workout = try await createWorkout(snapshot, segments: segments)
     }
 
-    // Resume an interrupted export without adding another workout or repeating completed segments.
+    // Resume an interrupted export without creating another workout or duplicating completed segments.
     let routes = try await samples(
       of: HKSeriesType.workoutRoute(),
       predicate: HKQuery.predicateForObjects(from: workout))
-    let segmentKey = "com.parmscript.trackme.segment"
-    let completed = Set(routes.compactMap { $0.metadata?[segmentKey] as? String })
+    let completed = Set(routes.compactMap { $0.metadata?[Self.segmentMetadataKey] as? String })
     for (index, locations) in segments.enumerated() {
       let key = "\(identifier)-\(index)"
       guard !completed.contains(key) else { continue }
       let builder = HKWorkoutRouteBuilder(healthStore: store, device: .local())
-      try await builder.insertRouteData(locations)
-      try await builder.finishRoute(with: workout, metadata: [segmentKey: key])
+      for start in stride(from: 0, to: locations.count, by: Self.routeBatchSize) {
+        let end = min(start + Self.routeBatchSize, locations.count)
+        try await builder.insertRouteData(Array(locations[start..<end]))
+      }
+      try await builder.finishRoute(with: workout, metadata: [Self.segmentMetadataKey: key])
     }
     return workout.uuid
   }
 
+  static func validPauses(for snapshot: WorkoutSnapshot) -> [WorkoutPause] {
+    snapshot.pauses
+      .filter {
+        $0.startDate >= snapshot.startDate
+          && $0.endDate <= snapshot.endDate
+          && $0.endDate > $0.startDate
+      }
+      .sorted { $0.startDate < $1.startDate }
+  }
+
   static func routeSegments(for snapshot: WorkoutSnapshot) -> [[CLLocation]] {
-    snapshot.route.routeSegments.compactMap { segment in
+    let pauses = validPauses(for: snapshot)
+    return snapshot.route.routeSegments.compactMap { segment in
       guard let first = segment.first, segment.count > 1 else { return nil }
-      let end =
-        snapshot.pauses.first { $0.endDate > first.timestamp }?.startDate ?? snapshot.endDate
-      return segment.map { $0.location(endingBy: end) }
+      let lower = max(
+        snapshot.startDate,
+        pauses.last { $0.endDate <= first.timestamp }?.endDate ?? snapshot.startDate)
+      let upper = min(
+        snapshot.endDate,
+        pauses.first { $0.endDate > first.timestamp }?.startDate ?? snapshot.endDate)
+      guard upper >= lower else { return nil }
+      var previous = lower
+      return segment.map { point in
+        let clamped = min(max(point.timestamp, previous), upper)
+        previous = clamped
+        return point.location(at: clamped)
+      }
     }
+  }
+
+  static func distanceSamples(for segments: [[CLLocation]]) -> [HKQuantitySample] {
+    let type = HKQuantityType(.distanceWalkingRunning)
+    // HealthKit prorates cumulative samples across pauses. Emit one sample per active segment.
+    return segments.compactMap { segment in
+      guard segment.count > 1, let first = segment.first, let last = segment.last,
+        last.timestamp >= first.timestamp
+      else {
+        return nil
+      }
+      let distance = zip(segment, segment.dropFirst()).reduce(0.0) { total, pair in
+        total + pair.1.distance(from: pair.0)
+      }
+      guard distance > 0 else { return nil }
+      return HKQuantitySample(
+        type: type,
+        quantity: HKQuantity(unit: .meter(), doubleValue: distance),
+        start: first.timestamp,
+        end: last.timestamp
+      )
+    }
+  }
+
+  static func workoutMetadata(for snapshot: WorkoutSnapshot) -> [String: Any] {
+    var metadata: [String: Any] = [
+      HKMetadataKeyIndoorWorkout: false,
+      HKMetadataKeyExternalUUID: snapshot.id.uuidString
+    ]
+    if ElevationGainCalculator.hasElevation(snapshot.route) {
+      metadata[HKMetadataKeyElevationAscended] = HKQuantity(
+        unit: .meter(), doubleValue: max(0, snapshot.elevationGain))
+    }
+    return metadata
   }
 
   private func createWorkout(
@@ -92,8 +155,11 @@ final class LiveHealthStoreClient: HealthStoreClient {
       healthStore: store, configuration: configuration, device: .local())
 
     try await builder.beginCollection(at: snapshot.startDate)
-    try await builder.addSamples(Self.distanceSamples(for: segments))
-    let pauseEvents = snapshot.pauses.flatMap { pause in
+    let distanceSamples = Self.distanceSamples(for: segments)
+    if !distanceSamples.isEmpty {
+      try await builder.addSamples(distanceSamples)
+    }
+    let pauseEvents = Self.validPauses(for: snapshot).flatMap { pause in
       [
         HKWorkoutEvent(
           type: .pause,
@@ -110,9 +176,7 @@ final class LiveHealthStoreClient: HealthStoreClient {
     if !pauseEvents.isEmpty {
       try await builder.addWorkoutEvents(pauseEvents)
     }
-    try await builder.addMetadata([
-      HKMetadataKeyIndoorWorkout: false, HKMetadataKeyExternalUUID: snapshot.id.uuidString
-    ])
+    try await builder.addMetadata(Self.workoutMetadata(for: snapshot))
     try await builder.endCollection(at: snapshot.endDate)
     guard let workout = try await builder.finishWorkout() else {
       throw HealthSyncError.workoutCreationFailed
@@ -120,41 +184,28 @@ final class LiveHealthStoreClient: HealthStoreClient {
     return workout
   }
 
-  static func distanceSamples(for segments: [[CLLocation]]) -> [HKQuantitySample] {
-    let type = HKQuantityType(.distanceWalkingRunning)
-    // HealthKit prorates cumulative samples across pauses. Sample each recorded segment separately.
-    return segments.compactMap { segment in
-      guard segment.count > 1, let first = segment.first, let last = segment.last else {
-        return nil
-      }
-      let distance = zip(segment, segment.dropFirst()).reduce(0.0) { total, pair in
-        total + pair.1.distance(from: pair.0)
-      }
-      guard distance > 0 else { return nil }
-      return HKQuantitySample(
-        type: type,
-        quantity: HKQuantity(unit: .meter(), doubleValue: distance),
-        start: first.timestamp,
-        end: last.timestamp
-      )
-    }
-  }
-
   func deleteWorkout(_ reference: HealthWorkoutReference) async throws {
-    guard let workout = try await workout(for: reference) else { return }
-    let workoutPredicate = HKQuery.predicateForObjects(from: workout)
-    let distanceSamples = try await samples(
-      of: HKQuantityType(.distanceWalkingRunning),
-      predicate: workoutPredicate
-    )
-    let routes = try await samples(
-      of: HKSeriesType.workoutRoute(),
-      predicate: workoutPredicate
-    )
-    try await delete(distanceSamples + routes + [workout])
+    let matches = try await workouts(for: reference)
+    guard !matches.isEmpty else { return }
+    var objects: [HKObject] = []
+    for workout in matches {
+      let workoutPredicate = HKQuery.predicateForObjects(from: workout)
+      let distanceSamples = try await samples(
+        of: HKQuantityType(.distanceWalkingRunning),
+        predicate: workoutPredicate
+      )
+      let routes = try await samples(
+        of: HKSeriesType.workoutRoute(),
+        predicate: workoutPredicate
+      )
+      objects.append(contentsOf: distanceSamples)
+      objects.append(contentsOf: routes)
+      objects.append(workout)
+    }
+    try await delete(objects)
   }
 
-  private func workout(for reference: HealthWorkoutReference) async throws -> HKWorkout? {
+  private func workouts(for reference: HealthWorkoutReference) async throws -> [HKWorkout] {
     let predicate: NSPredicate
     switch reference {
     case .linked(let id):
@@ -165,7 +216,9 @@ final class LiveHealthStoreClient: HealthStoreClient {
       )
     }
     let matches = try await samples(of: HKObjectType.workoutType(), predicate: predicate)
-    return matches.first { $0.sourceRevision.source == .default() } as? HKWorkout
+    return matches.compactMap {
+      $0.sourceRevision.source == .default() ? $0 as? HKWorkout : nil
+    }
   }
 
   private func samples(
@@ -205,6 +258,7 @@ final class LiveHealthStoreClient: HealthStoreClient {
 }
 
 enum HealthSyncError: Error {
+  case invalidWorkout
   case workoutCreationFailed
   case deleteFailed
 }
@@ -287,6 +341,17 @@ final class HealthKitService {
         record.needsHealthSync = true
       }
     }
+  }
+
+  @discardableResult
+  func syncPending(in context: ModelContext) -> [Task<Void, Never>] {
+    refreshAuthorizationStatus()
+    guard isConnected else { return [] }
+    let descriptor = FetchDescriptor<WorkoutRecord>(
+      predicate: #Predicate { $0.needsHealthSync == true }
+    )
+    guard let pending = try? context.fetch(descriptor) else { return [] }
+    return pending.compactMap { sync($0, in: context) }
   }
 
   func deleteWorkout(_ record: WorkoutRecord) async -> Bool {

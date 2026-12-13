@@ -17,6 +17,7 @@ struct RootView: View {
     return LocationTracker()
   }()
   @State private var health = HealthKitService()
+  @AppStorage(AppPreferenceKey.autoSyncHealth) private var autoSyncHealth = true
   @State private var showRecoveryError = false
   @State private var selectedTab: AppTab = .track
 
@@ -48,12 +49,22 @@ struct RootView: View {
     .task {
       guard !AppEnvironment.isRunningTests || AppEnvironment.isUITest else { return }
       restore()
+      syncPendingHealthWorkouts()
     }
     .onChange(of: selectedTab) { updateLocation() }
     .onChange(of: scenePhase) {
-      if scenePhase == .active { health.refreshAuthorizationStatus() }
+      if scenePhase == .active {
+        health.refreshAuthorizationStatus()
+        syncPendingHealthWorkouts()
+      }
       if scenePhase == .background { tracker.saveActiveDraft() }
       updateLocation()
+    }
+    .onChange(of: health.isConnected) {
+      if health.isConnected { syncPendingHealthWorkouts() }
+    }
+    .onChange(of: autoSyncHealth) {
+      if autoSyncHealth { syncPendingHealthWorkouts() }
     }
     .alert("Workout recovery unavailable", isPresented: $showRecoveryError) {
       Button("Keep file", role: .cancel) {}
@@ -80,5 +91,10 @@ struct RootView: View {
 
   private func updateLocation() {
     tracker.setIdleUpdates(selectedTab == .track && scenePhase == .active)
+  }
+
+  private func syncPendingHealthWorkouts() {
+    guard !AppEnvironment.isUITest, autoSyncHealth else { return }
+    health.syncPending(in: context)
   }
 }
