@@ -4,7 +4,7 @@ title: trackme Support
 
 # trackme support
 
-_Last updated: December 11, 2026_
+_Last updated: December 13, 2026_
 
 trackme is built to keep walk and run tracking simple: start a workout, move,
 finish, and review your history.
@@ -29,9 +29,11 @@ totals. Open a workout to see the route or use its menu to delete it.
 ## Apple Health
 
 Connect Apple Health in Settings and choose whether to sync new workouts.
-Open a workout marked Health sync incomplete in History to retry. Delete only from trackme
-keeps any Health copy. With Health access enabled, Delete from both removes
-the workout, distance and routes from Health too, even after an interrupted sync.
+Interrupted syncs retry automatically when you return to the app with sync enabled,
+or you can open a workout marked Health sync incomplete in History to retry.
+Delete only from trackme keeps any Health copy. With Health access enabled,
+Delete from both removes the workout, distance and routes from Health too,
+even after an interrupted sync.
 
 ## Location
 

@@ -51,12 +51,13 @@ Use a walk and a run to check the following behaviors.
 ## Apple Health
 
 - With Sync new workouts on, confirm the walk appears in Apple Health after it saves in
-  History. Compare workout distance and check the route in Fitness.
+  History. Compare workout distance, elevation gain, and route in Fitness.
 - Test both deletion options after complete and interrupted syncs. Local-only
   deletion should preserve the Health copy. Delete from both should remove
   the workout and any distance or routes already saved to Health.
-- Interrupt a sync and retry from History. Verify that Health has a single
-  workout with no duplicate segments or distances.
+- Interrupt a sync and verify it retries automatically on returning to the app
+  (or manually from History). Verify that Health has a single workout with no
+  duplicate segments or distances.
 
 Please include the iPhone model, iOS version, and any context that helps explain
 the issue.

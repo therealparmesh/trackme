@@ -19,10 +19,11 @@ is required.
 ## HealthKit
 
 With permission and auto-sync enabled, trackme adds completed workouts, distance,
-and routes to Apple Health after saving the workout on the device. trackme
-queries its own HealthKit records during sync, retry and deletion. It does
-not request read access to the user's broader Health data or use Health data for
-advertising or data mining.
+elevation gain, and routes to Apple Health after saving the workout on the device.
+Interrupted exports retry automatically when returning to the app or manually from
+History. trackme queries its own HealthKit records during sync, retry and deletion.
+It does not request read access to the user's broader Health data or use Health data
+for advertising or data mining.
 
 ## Background Location
 
