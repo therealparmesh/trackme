@@ -38,12 +38,11 @@ enum GPSPointFilter {
       && now < readyExpiration(for: location)
   }
 
-  // Standard speed sanity check against the latest usable fix.
-  // Floor dt at 1 s so sub-second fused Core Location updates aren't rejected by normal GPS wobble.
+  // Standard speed sanity check against a previous fix.
   static func isPlausible(_ location: CLLocation, from previous: CLLocation) -> Bool {
     let seconds = location.timestamp.timeIntervalSince(previous.timestamp)
     guard seconds > 0 else { return false }
-    return location.distance(from: previous) <= maximumSpeed * max(seconds, 1)
+    return location.distance(from: previous) <= maximumSpeed * seconds
   }
 
   static func samplingDistance(for location: CLLocation) -> CLLocationDistance {

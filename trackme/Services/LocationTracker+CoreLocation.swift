@@ -142,16 +142,21 @@ extension LocationTracker {
       append(fix)
       return true
     }
-    guard GPSPointFilter.isPlausible(fix, from: lastUsableLocation ?? anchor) else {
+    let meters = fix.distance(from: anchor)
+    let reference = lastUsableLocation ?? anchor
+    if meters < GPSPointFilter.samplingDistance(for: fix) {
+      // Sub-sampling movement adds no distance; refresh usable position only if speed is plausible.
+      if GPSPointFilter.isPlausible(fix, from: reference) {
+        lastUsableLocation = fix
+      }
+      return true
+    }
+    guard GPSPointFilter.isPlausible(fix, from: reference),
+      GPSPointFilter.isPlausible(fix, from: anchor)
+    else {
       return false
     }
-    let meters = fix.distance(from: anchor)
-    if meters >= GPSPointFilter.samplingDistance(for: fix) {
-      append(fix, leg: meters)
-    } else {
-      // Refresh usable position so stationary or slow movement keeps signal continuity.
-      lastUsableLocation = fix
-    }
+    append(fix, leg: meters)
     return true
   }
 

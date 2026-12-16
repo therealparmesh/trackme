@@ -126,7 +126,8 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
     lastLocationUpdateAt = max(startedAt, fix.timestamp)
     lastUsableLocationUpdateAt = startedAt
     append(fix, timestamp: startedAt)
-    // Preserve original measurement timestamp so the first speed check reflects true elapsed time.
+    // Keep original measurement timestamp so initial speed checks reflect true elapsed time.
+    lastAcceptedLocation = fix
     lastUsableLocation = fix
     beginTracking(signal: .ready)
   }

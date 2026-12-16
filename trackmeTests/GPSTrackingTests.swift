@@ -100,6 +100,41 @@ final class GPSTrackingTests: XCTestCase {
     XCTAssertEqual(tracker.route.count, 2)
   }
 
+  func testSubSecondImplausibleJumpsCannotAccumulateDistance() {
+    // Oscillating 8 m every 200 ms at 5 m accuracy (40 m/s).
+    let oscillating = trackingTracker()
+    for index in 0...10 {
+      let offset = index.isMultiple(of: 2) ? 0 : 8.0 / 111_111
+      send(oscillating, latitude: 41 + offset, seconds: Double(index) * 0.2, accuracy: 5)
+    }
+    XCTAssertEqual(oscillating.distance, 0)
+    XCTAssertEqual(oscillating.route.count, 1)
+    XCTAssertFalse(oscillating.hasMeaningfulWorkout)
+
+    // Linear 8 m steps every 200 ms (40 m/s burst).
+    let linear = trackingTracker()
+    for index in 0...10 {
+      send(linear, latitude: 41 + Double(index) * 8.0 / 111_111, seconds: Double(index) * 0.2)
+    }
+    XCTAssertEqual(linear.distance, 0)
+    XCTAssertEqual(linear.route.count, 1)
+
+    // Sub-second mini-step creep (0 m -> 4 m -> 8 m over 400 ms).
+    let creep = trackingTracker()
+    send(creep, latitude: 41, seconds: 0)
+    send(creep, latitude: 41 + 4.0 / 111_111, seconds: 0.2)
+    send(creep, latitude: 41 + 8.0 / 111_111, seconds: 0.4)
+    XCTAssertEqual(creep.distance, 0)
+    XCTAssertEqual(creep.route.count, 1)
+
+    // Stationary for 60 s followed by an 8 m jump 200 ms later.
+    let stationary = trackingTracker()
+    for second in 0...60 { send(stationary, latitude: 41, seconds: Double(second)) }
+    send(stationary, latitude: 41 + 8.0 / 111_111, seconds: 60.2)
+    XCTAssertEqual(stationary.distance, 0)
+    XCTAssertEqual(stationary.route.count, 1)
+  }
+
   func testInitialAccuracyRefinementRecoversWithoutLockout() {
     let tracker = trackingTracker()
     // Initial 40 m anchor is 25 m off true position; GPS refines to true 5 m position at 1 Hz.
