@@ -1,6 +1,6 @@
 # GPS recording review
 
-Updated on 2026-12-13 for trackme 1.0.10.
+Updated on 2026-12-16 for trackme 1.0.11.
 This is a source and synthetic-replay review, not outdoor accuracy certification.
 
 ## Reference implementations
@@ -30,11 +30,13 @@ a minimum walking speed, or a guaranteed error bound for rejecting outliers.
   anchors the first segment at `startDate`, while retaining its original measurement
   timestamp for the first speed check.
 - During recording, accept fixes with horizontal accuracy within 50 m.
-- Reject implausible jumps whose speed from the last usable fix exceeds 10 m/s
-  (`distance <= 10 * max(dt, 1)`). Flooring `dt` at 1 s avoids rejecting normal wobble
-  on sub-second fused Core Location updates, and leaving the reference unchanged on
-  rejection allows initial accuracy refinements to recover within a few seconds without
-  locking out valid fixes.
+- Reject implausible route legs whose implied speed exceeds 10 m/s
+  (`distance <= 10 * dt`) from either the last usable fix or the last recorded
+  route anchor. Displacements below the 5–10 m sampling threshold add no distance
+  and maintain signal continuity without refreshing the speed reference on
+  implausible sub-second wobble, while leaving the reference unchanged on
+  rejection allows initial accuracy refinements to recover within a few seconds
+  without locking out valid fixes.
 - Measure displacement from the last recorded route point with Core Location's
   `distance(from:)`. Append a route point and add distance once displacement reaches
   `min(10, max(5, horizontalAccuracy))`. Smaller usable updates still refresh signal
@@ -64,7 +66,7 @@ a minimum walking speed, or a guaranteed error bound for rejecting outliers.
 | --- | --- |
 | 50 m recording accuracy | OpenTracks default; preserves recording in moderate reception. |
 | 5–10 m spatial sampling | Balances route detail and stationary drift suppression. |
-| 10 m/s max speed (`max(dt, 1)`) | Conservative running ceiling that filters single-second teleports while letting real refinements recover. |
+| 10 m/s max speed (`distance <= 10 * dt`) | Conservative running ceiling checked against both the last usable fix and recorded anchor; blocks sub-second jumps while letting real refinements recover. |
 | 25 m start accuracy / 5 s lifetime | Ensures a fresh lock before starting; does not block recovery while recording. |
 | 20 s signal gap | Conservatively excludes unobserved travel across outages. |
 | 20 m minimum saved workout | Product save threshold. |
