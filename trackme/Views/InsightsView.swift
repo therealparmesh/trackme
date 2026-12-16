@@ -116,15 +116,20 @@ struct InsightsView: View {
             }
             .pickerStyle(.segmented)
             summary
-            Text("All workouts").font(.title2.bold())
-            ForEach(workouts) { workout in
-              NavigationLink {
-                WorkoutDetailView(workout: workout)
-              } label: {
-                WorkoutRow(workout: workout)
+            Text("All workouts")
+              .font(.title2.bold())
+              .foregroundStyle(TokyoTheme.primaryText)
+              .padding(.top, 4)
+            VStack(spacing: 10) {
+              ForEach(workouts) { workout in
+                NavigationLink {
+                  WorkoutDetailView(workout: workout)
+                } label: {
+                  WorkoutRow(workout: workout)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("workout-row")
               }
-              .buttonStyle(.plain)
-              .accessibilityIdentifier("workout-row")
             }
           }
           .padding(20)
@@ -161,15 +166,26 @@ struct InsightsView: View {
       .font(.subheadline).foregroundStyle(TokyoTheme.secondaryText)
       if records.isEmpty {
         Text("No workouts in this period. Choose a longer range or browse all workouts below.")
+          .font(.subheadline)
+          .foregroundStyle(TokyoTheme.secondaryText)
       } else {
-        Text(
-          "\(MetricFormatter.distance(points.reduce(0) { $0 + $1.distance })) \(MetricFormatter.unit)"
-        )
-        .font(.largeTitle.bold().monospacedDigit())
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          Text(MetricFormatter.distance(points.reduce(0) { $0 + $1.distance }))
+            .font(.system(.largeTitle, design: .rounded, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(TokyoTheme.primaryText)
+          Text(MetricFormatter.unit.uppercased())
+            .font(.caption.weight(.bold))
+            .tracking(1.4)
+            .foregroundStyle(TokyoTheme.secondaryText)
+        }
         layout {
           MetricCell(label: "Workouts", value: "\(records.count)")
           MetricCell.time(records.reduce(0) { $0 + $1.duration })
         }
+        Rectangle()
+          .fill(TokyoTheme.raised)
+          .frame(height: 1)
         SectionTitle(title: range.chartTitle)
         Chart(points) { point in
           BarMark(
@@ -177,9 +193,22 @@ struct InsightsView: View {
             y: .value(MetricFormatter.unit, point.distance / MetricFormatter.metersPerUnit)
           )
           .foregroundStyle(TokyoTheme.cyan)
-          .cornerRadius(3)
+          .cornerRadius(6)
         }
-        .chartYAxis { AxisMarks(position: .leading) }
+        .chartXAxis {
+          AxisMarks { _ in
+            AxisValueLabel()
+              .foregroundStyle(TokyoTheme.secondaryText)
+          }
+        }
+        .chartYAxis {
+          AxisMarks(position: .leading) { _ in
+            AxisGridLine()
+              .foregroundStyle(TokyoTheme.raised)
+            AxisValueLabel()
+              .foregroundStyle(TokyoTheme.secondaryText)
+          }
+        }
         .frame(height: 160)
       }
     }
@@ -231,7 +260,8 @@ private struct WorkoutRow: View {
       Spacer()
       VStack(alignment: .trailing, spacing: 4) {
         Text("\(MetricFormatter.distance(workout.distance)) \(MetricFormatter.unit)")
-          .font(.headline.monospacedDigit())
+          .font(.system(.headline, design: .rounded, weight: .semibold))
+          .monospacedDigit()
           .foregroundStyle(TokyoTheme.primaryText)
         Text(MetricFormatter.duration(workout.duration))
           .font(.caption.monospacedDigit())
@@ -241,7 +271,9 @@ private struct WorkoutRow: View {
         .font(.caption.bold())
         .foregroundStyle(TokyoTheme.secondaryText)
     }
-    .padding(.vertical, 6)
+    .padding(.horizontal, 14)
+    .padding(.vertical, 12)
+    .tokyoCard()
     .contentShape(Rectangle())
   }
 }

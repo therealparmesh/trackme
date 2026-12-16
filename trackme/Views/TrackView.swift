@@ -6,7 +6,7 @@ import UIKit
 struct TrackView: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @ScaledMetric(relativeTo: .largeTitle) private var distanceSize = 56
+  @ScaledMetric(relativeTo: .largeTitle) private var distanceSize = 58
   @State private var reviewing = false
   @Environment(\.openURL) private var openURL
   @Environment(\.modelContext) private var modelContext
@@ -22,22 +22,33 @@ struct TrackView: View {
   @State private var trackAlert: TrackAlert?
 
   var body: some View {
-    GeometryReader { proxy in
-      ScrollView {
-        if tracker.state == .idle && !tracker.canRecordLocation {
-          permissionPanel.frame(minHeight: proxy.size.height)
-        } else {
+    Group {
+      if tracker.state == .idle && !tracker.canRecordLocation {
+        GeometryReader { proxy in
+          ScrollView {
+            permissionPanel.frame(minHeight: proxy.size.height, alignment: .center)
+          }
+          .scrollBounceBehavior(.basedOnSize)
+        }
+      } else if typeSize.isAccessibilitySize {
+        ScrollView {
           VStack(spacing: 0) {
             LiveRouteMap(camera: $camera, tracker: tracker, recenter: recenterMap)
-              .frame(height: min(440, max(160, proxy.size.height - 250)))
+              .frame(height: 280)
             trackingPanel
           }
         }
+        .scrollBounceBehavior(.basedOnSize)
+      } else {
+        VStack(spacing: 0) {
+          LiveRouteMap(camera: $camera, tracker: tracker, recenter: recenterMap)
+            .frame(minHeight: 240, maxHeight: .infinity)
+          trackingPanel
+        }
       }
-      .scrollBounceBehavior(.basedOnSize)
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      controls.padding(.horizontal, 20).padding(.vertical, 10).background(TokyoTheme.background)
+      controls.padding(.horizontal, 20).padding(.vertical, 12).background(TokyoTheme.background)
     }
     .background(TokyoTheme.background.ignoresSafeArea())
     .toolbar(.hidden, for: .navigationBar)
@@ -75,40 +86,48 @@ struct TrackView: View {
   private var permissionPanel: some View {
     VStack(alignment: .leading, spacing: 20) {
       Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill")
-        .font(.largeTitle)
+        .font(.title.weight(.semibold))
         .foregroundStyle(TokyoTheme.cyan)
+        .frame(width: 60, height: 60)
+        .tokyoCard()
         .accessibilityHidden(true)
-      Text("Map your workout")
-        .font(.largeTitle.bold())
-      Text(tracker.errorMessage ?? "Use precise location to map your route and measure your pace.")
+      VStack(alignment: .leading, spacing: 8) {
+        Text("Map your workout")
+          .font(.largeTitle.bold())
+          .foregroundStyle(TokyoTheme.primaryText)
+        Text(
+          tracker.errorMessage ?? "Use precise location to map your route and measure your pace."
+        )
         .foregroundStyle(TokyoTheme.secondaryText)
         .fixedSize(horizontal: false, vertical: true)
+      }
       activityPicker
     }
     .padding(24)
   }
 
   private var trackingPanel: some View {
-    VStack(spacing: 22) {
+    VStack(spacing: 18) {
       if let message = tracker.storageWarning ?? tracker.recoveryMessage ?? tracker.errorMessage {
         Text(message)
           .font(.subheadline)
           .foregroundStyle(TokyoTheme.amber)
+          .frame(maxWidth: .infinity, alignment: .leading)
           .fixedSize(horizontal: false, vertical: true)
       }
       if tracker.state == .idle { activityPicker }
 
-      VStack(spacing: 18) {
-        HStack(alignment: .firstTextBaseline) {
+      VStack(spacing: 16) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
           Text(MetricFormatter.distance(tracker.distance))
-            .font(.system(size: distanceSize, weight: .medium, design: .rounded))
+            .font(.system(size: distanceSize, weight: .bold, design: .rounded))
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .foregroundStyle(TokyoTheme.primaryText)
-          Text(MetricFormatter.unit)
+          Text(MetricFormatter.unit.uppercased())
             .font(.caption.weight(.bold))
-            .tracking(1.5)
+            .tracking(1.4)
             .foregroundStyle(TokyoTheme.secondaryText)
           Spacer()
         }
@@ -116,6 +135,10 @@ struct TrackView: View {
         .accessibilityLabel("Distance")
         .accessibilityValue(
           "\(MetricFormatter.distance(tracker.distance)) \(MetricFormatter.spokenUnit)")
+
+        Rectangle()
+          .fill(TokyoTheme.raised)
+          .frame(height: 1)
 
         let layout =
           typeSize.isAccessibilitySize
@@ -126,11 +149,10 @@ struct TrackView: View {
           MetricCell.pace(tracker.averagePace)
         }
       }
-
     }
     .padding(.horizontal, 22)
-    .padding(.top, 20)
-    .padding(.bottom, 16)
+    .padding(.top, 14)
+    .padding(.bottom, 12)
     .background(TokyoTheme.background)
   }
 
@@ -157,9 +179,13 @@ struct TrackView: View {
     switch tracker.state {
     case .idle:
       if tracker.recoveryBlocked {
-        Button("Retry workout recovery", action: retryRecovery)
-          .buttonStyle(.borderedProminent)
-          .foregroundStyle(TokyoTheme.background)
+        Button(action: retryRecovery) {
+          Label("Retry workout recovery", systemImage: "arrow.clockwise")
+            .font(.headline)
+            .foregroundStyle(TokyoTheme.background)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(TokyoTheme.cyan, in: Capsule())
+        }
       } else {
         StartWorkoutButton(
           tracker: tracker, action: startWorkout, openSettings: openLocationSettings)

@@ -24,25 +24,7 @@ struct WorkoutDetailView: View {
           } else {
             ProgressView().frame(height: 260)
           }
-          if workout.needsHealthSync == true {
-            if health.busyWorkoutIDs.contains(workout.id) {
-              ProgressView("Updating Apple Health")
-            } else if route?.isEmpty == true {
-              Text("Health sync is unavailable because the saved route could not be read.")
-            } else if health.isConnected {
-              if retriedSync {
-                Text("Sync failed. Your workout is still saved on this iPhone.")
-                  .foregroundStyle(TokyoTheme.amber)
-              }
-              Button("Retry incomplete Health sync") {
-                retriedSync = health.sync(workout, in: modelContext) != nil
-              }
-            } else {
-              Text("Connect Apple Health in Settings to retry this incomplete sync.")
-            }
-          } else if workout.healthKitWorkoutID != nil {
-            Label("Saved to Apple Health", systemImage: "heart.fill")
-          }
+          healthStatusSection
 
           VStack(alignment: .leading, spacing: 4) {
             Text(workout.startDate, format: .dateTime.weekday(.wide).month(.wide).day().year())
@@ -103,6 +85,57 @@ struct WorkoutDetailView: View {
       Button("OK", role: .cancel) {}
     } message: {
       Text(deleteErrorMessage)
+    }
+  }
+
+  @ViewBuilder
+  private var healthStatusSection: some View {
+    if workout.needsHealthSync == true {
+      VStack(alignment: .leading, spacing: 10) {
+        if health.busyWorkoutIDs.contains(workout.id) {
+          ProgressView("Updating Apple Health")
+            .tint(TokyoTheme.cyan)
+            .foregroundStyle(TokyoTheme.primaryText)
+        } else if route?.isEmpty == true {
+          Text("Health sync is unavailable because the saved route could not be read.")
+            .font(.subheadline)
+            .foregroundStyle(TokyoTheme.secondaryText)
+        } else if health.isConnected {
+          if retriedSync {
+            Text("Sync failed. Your workout is still saved on this iPhone.")
+              .font(.subheadline)
+              .foregroundStyle(TokyoTheme.amber)
+          }
+          Button {
+            retriedSync = health.sync(workout, in: modelContext) != nil
+          } label: {
+            Label("Retry incomplete Health sync", systemImage: "arrow.clockwise")
+              .font(.subheadline.weight(.semibold))
+              .foregroundStyle(TokyoTheme.background)
+              .padding(.horizontal, 16)
+              .padding(.vertical, 10)
+              .background(TokyoTheme.cyan, in: Capsule())
+          }
+        } else {
+          Text("Connect Apple Health in Settings to retry this incomplete sync.")
+            .font(.subheadline)
+            .foregroundStyle(TokyoTheme.secondaryText)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(14)
+      .tokyoCard()
+    } else if workout.healthKitWorkoutID != nil {
+      HStack(spacing: 8) {
+        Image(systemName: "heart.fill")
+          .foregroundStyle(TokyoTheme.cyan)
+        Text("Saved to Apple Health")
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(TokyoTheme.primaryText)
+      }
+      .padding(.horizontal, 14)
+      .padding(.vertical, 9)
+      .tokyoCard()
     }
   }
 

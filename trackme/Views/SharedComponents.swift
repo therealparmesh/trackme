@@ -63,25 +63,31 @@ struct WorkoutRouteMap: View {
         RouteTrailStyle.trail(route)
 
         if let start = route.first?.coordinate {
-          Annotation("Start", coordinate: start) {
+          Annotation("", coordinate: start) {
             routeMarker(color: TokyoTheme.cyan)
+              .accessibilityLabel("Workout start")
           }
         }
         if let finish = route.last?.coordinate {
-          Annotation("Finish", coordinate: finish) {
+          Annotation("", coordinate: finish) {
             routeMarker(color: TokyoTheme.magenta)
+              .accessibilityLabel("Workout finish")
           }
         }
       }
       .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
       .frame(height: height)
       .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 20, style: .continuous)
+          .stroke(TokyoTheme.raised.opacity(0.85), lineWidth: 1)
+      }
       .accessibilityLabel("Workout route")
     } else {
       VStack(spacing: 10) {
         Image(systemName: "map")
           .font(.title2)
-          .foregroundStyle(TokyoTheme.violet)
+          .foregroundStyle(TokyoTheme.secondaryText)
         Text("Route unavailable")
           .font(.headline)
           .foregroundStyle(TokyoTheme.primaryText)
@@ -114,16 +120,33 @@ struct WorkoutMetricsCard: View {
   @Environment(\.dynamicTypeSize) private var size
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 16) {
       SectionTitle(title: "Summary")
+      HStack(alignment: .firstTextBaseline, spacing: 6) {
+        Text(MetricFormatter.distance(distance))
+          .font(.system(.largeTitle, design: .rounded, weight: .bold))
+          .monospacedDigit()
+          .foregroundStyle(TokyoTheme.primaryText)
+        Text(MetricFormatter.unit.uppercased())
+          .font(.caption.weight(.bold))
+          .tracking(1.4)
+          .foregroundStyle(TokyoTheme.secondaryText)
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Distance")
+      .accessibilityValue(
+        "\(MetricFormatter.distance(distance)) \(MetricFormatter.spokenUnit)")
+
+      Rectangle()
+        .fill(TokyoTheme.raised)
+        .frame(height: 1)
+
       LazyVGrid(
         columns: Array(
           repeating: GridItem(.flexible(), spacing: 16), count: size.isAccessibilitySize ? 1 : 2),
         alignment: .leading,
-        spacing: 20
+        spacing: 18
       ) {
-        MetricCell(
-          label: "Distance", value: "\(MetricFormatter.distance(distance)) \(MetricFormatter.unit)")
         MetricCell.time(duration)
         MetricCell.pace(averagePace)
         MetricCell(
