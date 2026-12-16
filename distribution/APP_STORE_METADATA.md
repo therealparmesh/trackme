@@ -5,8 +5,8 @@
 - App Store name: trackme: walk & run
 - On-device name: trackme
 - Bundle ID: com.parmscript.trackme
-- Version: 1.0.10
-- Build: 28
+- Version: 1.0.11
+- Build: 30
 - Primary category: Health & Fitness
 - Subtitle: Walk and run tracker
 
@@ -34,9 +34,10 @@ trackme keeps the experience focused:
 
 ## What's New
 
-Simpler, more reliable GPS tracking and elevation gain calculation, plus
-improved Apple Health sync with automatic retry for interrupted exports and
-exported elevation gain.
+Tightens sub-second GPS jump filtering so rapid location bursts cannot add
+false distance, and refines the Track, History, Workout Detail, and Settings
+screens with an edge-to-edge live map, color-coded GPS status, and unified
+dark-mode cards and typography.
 
 ## Keywords
 
