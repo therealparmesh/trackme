@@ -5,12 +5,11 @@ import XCTest
 @testable import trackme
 
 final class CoreModelsAndFormattingTests: XCTestCase {
-  func testMetricFormatterDistanceDurationAndPace() {
+  func testMetricFormatterDistanceDurationAndPace() throws {
     let metric = Locale.current.measurementSystem == .metric
-    let expected = metric ? 5.0 : 3.11
     XCTAssertEqual(MetricFormatter.unit, metric ? "km" : "mi")
-    XCTAssertEqual(
-      MetricFormatter.distance(5_000), expected.formatted(.number.precision(.fractionLength(2))))
+    let displayed = try Double(MetricFormatter.distance(5_006), format: .number)
+    XCTAssertEqual(displayed, metric ? 5.01 : 3.11, accuracy: 0.0001)
     XCTAssertEqual(
       MetricFormatter.averagePace(1_500, distance: 5_000), metric ? 300 : 482.8032, accuracy: 0.001)
     XCTAssertEqual(MetricFormatter.duration(3_661), "1:01:01")
@@ -19,7 +18,7 @@ final class CoreModelsAndFormattingTests: XCTestCase {
     XCTAssertEqual(MetricFormatter.pace(0), "--:--")
   }
 
-  func testInvalidCoordinatesBlockedAndNaNSensorReadingsSanitized() throws {
+  func testInvalidCoordinatesBlockMapAndHealthExport() throws {
     let start = Date(timeIntervalSince1970: 10_000)
     let snapshot = WorkoutSnapshot(
       activity: .walk, startDate: start, endDate: start.addingTimeInterval(60),
@@ -31,11 +30,13 @@ final class CoreModelsAndFormattingTests: XCTestCase {
     ])
     XCTAssertTrue(record.route.isEmpty)
     XCTAssertThrowsError(try record.snapshot())
+  }
 
+  func testNonfiniteSensorValuesCanBeSavedWithoutInventingMeasurements() throws {
     let nanFix = CLLocation(
       coordinate: CLLocationCoordinate2D(latitude: 41, longitude: -87),
       altitude: .nan, horizontalAccuracy: 4, verticalAccuracy: .nan,
-      course: .nan, courseAccuracy: .nan, speed: .nan, speedAccuracy: .nan, timestamp: start)
+      course: .nan, courseAccuracy: .nan, speed: .nan, speedAccuracy: .nan, timestamp: .now)
     let data = try JSONEncoder().encode(RoutePoint(location: nanFix, startsNewSegment: true))
     let decoded = try JSONDecoder().decode(RoutePoint.self, from: data).location
     XCTAssertEqual(decoded.coordinate.latitude, 41)
@@ -69,6 +70,26 @@ final class CoreModelsAndFormattingTests: XCTestCase {
     XCTAssertEqual(quarter.count, 3)
     XCTAssertEqual(quarter.first, calendar.date(from: DateComponents(year: 2026, month: 4, day: 1)))
     XCTAssertEqual(quarter.last, calendar.date(from: DateComponents(year: 2026, month: 6, day: 1)))
+  }
+
+  func testHistoryPeriodsUseLocalBoundariesWhenClocksChangeAtMidnight() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Santiago"))
+    calendar.firstWeekday = 1
+    // Midnight was skipped on Sunday, September 6. The following days start at midnight.
+    func noon(_ day: Int) throws -> Date {
+      try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 9, day: day, hour: 12)))
+    }
+    let week = InsightsView.Range.week
+    let days = week.bucketStarts(relativeTo: try noon(12), calendar: calendar)
+    XCTAssertEqual(days, try (6...12).map { calendar.startOfDay(for: try noon($0)) })
+    XCTAssertEqual(
+      week.cutoffDate(relativeTo: try noon(6), calendar: calendar),
+      calendar.date(from: DateComponents(year: 2026, month: 8, day: 31)))
+
+    let month = InsightsView.Range.month
+    let weeks = month.bucketStarts(relativeTo: try noon(13), calendar: calendar)
+    XCTAssertEqual(weeks.last, calendar.startOfDay(for: try noon(13)))
   }
 
   @MainActor

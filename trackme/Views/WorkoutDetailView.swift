@@ -47,7 +47,6 @@ struct WorkoutDetailView: View {
       }
     }
     .task(id: workout.id) {
-      guard route == nil else { return }
       let points = workout.route
       hasElevation = ElevationGainCalculator.hasElevation(points)
       route = points
@@ -58,16 +57,11 @@ struct WorkoutDetailView: View {
     .toolbarColorScheme(.dark, for: .navigationBar)
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
-        Menu {
-          Button("Delete workout", systemImage: "trash", role: .destructive) {
-            isConfirmingDelete = true
-          }
-          .disabled(isDeleting || health.busyWorkoutIDs.contains(workout.id))
-        } label: {
-          Image(systemName: "ellipsis")
-            .accessibilityLabel("Workout options")
+        Button("Delete workout", systemImage: "trash", role: .destructive) {
+          isConfirmingDelete = true
         }
-        .tint(TokyoTheme.primaryText)
+        .labelStyle(.iconOnly)
+        .disabled(isDeleting || health.busyWorkoutIDs.contains(workout.id))
       }
     }
     .alert("Delete this workout?", isPresented: $isConfirmingDelete) {
@@ -96,7 +90,7 @@ struct WorkoutDetailView: View {
           ProgressView("Updating Apple Health")
             .tint(TokyoTheme.cyan)
             .foregroundStyle(TokyoTheme.primaryText)
-        } else if route?.isEmpty == true {
+        } else if let route, !route.hasRouteLeg {
           Text("Health sync is unavailable because the saved route could not be read.")
             .font(.subheadline)
             .foregroundStyle(TokyoTheme.secondaryText)

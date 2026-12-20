@@ -9,55 +9,39 @@ struct InsightsView: View {
     case quarter = "3 months"
     var id: String { rawValue }
 
-    func cutoffDate(relativeTo date: Date, calendar: Calendar) -> Date {
-      let day = calendar.startOfDay(for: date)
+    private var bucket: Calendar.Component {
       switch self {
-      case .week:
-        return calendar.date(byAdding: .day, value: -6, to: day) ?? .distantPast
-      case .month:
-        return calendar.date(byAdding: .day, value: -29, to: day) ?? .distantPast
+      case .week: .day
+      case .month: .weekOfYear
+      case .quarter: .month
+      }
+    }
+
+    func cutoffDate(relativeTo date: Date, calendar: Calendar) -> Date {
+      switch self {
+      case .week, .month:
+        let days = self == .week ? 7 : 30
+        let first = calendar.date(byAdding: .day, value: 1 - days, to: date) ?? date
+        return calendar.startOfDay(for: first)
       case .quarter:
-        let month = calendar.dateInterval(of: .month, for: day)?.start ?? day
-        return calendar.date(byAdding: .month, value: -2, to: month) ?? .distantPast
+        let first = calendar.date(byAdding: .month, value: -2, to: date) ?? date
+        return bucketStart(for: first, calendar: calendar)
       }
     }
 
     func bucketStart(for date: Date, calendar: Calendar) -> Date {
-      switch self {
-      case .week:
-        return calendar.startOfDay(for: date)
-      case .month:
-        return calendar.dateInterval(of: .weekOfYear, for: date)?.start
-          ?? calendar.startOfDay(for: date)
-      case .quarter:
-        return calendar.dateInterval(of: .month, for: date)?.start
-          ?? calendar.startOfDay(for: date)
-      }
+      calendar.dateInterval(of: bucket, for: date)?.start ?? calendar.startOfDay(for: date)
     }
 
     func bucketStarts(relativeTo date: Date, calendar: Calendar) -> [Date] {
-      let end = calendar.startOfDay(for: date)
-      let cutoff = cutoffDate(relativeTo: end, calendar: calendar)
-
-      switch self {
-      case .week:
-        return (0..<7).compactMap {
-          calendar.date(byAdding: .day, value: $0, to: cutoff)
-        }
-      case .month:
-        var result: [Date] = []
-        var cursor = bucketStart(for: cutoff, calendar: calendar)
-        while cursor <= end {
-          result.append(cursor)
-          guard let next = calendar.date(byAdding: .weekOfYear, value: 1, to: cursor) else { break }
-          cursor = next
-        }
-        return result
-      case .quarter:
-        return (0..<3).compactMap {
-          calendar.date(byAdding: .month, value: $0, to: cutoff)
-        }
+      var cursor = cutoffDate(relativeTo: date, calendar: calendar)
+      var starts: [Date] = []
+      // Use each local boundary, since a daylight-saving transition can skip midnight.
+      while cursor <= date, let interval = calendar.dateInterval(of: bucket, for: cursor) {
+        starts.append(interval.start)
+        cursor = interval.end
       }
+      return starts
     }
 
     func axisLabel(for date: Date) -> String {
@@ -86,7 +70,6 @@ struct InsightsView: View {
       case .quarter: "Distance by month"
       }
     }
-
   }
 
   let onTrack: () -> Void
@@ -120,16 +103,14 @@ struct InsightsView: View {
               .font(.title2.bold())
               .foregroundStyle(TokyoTheme.primaryText)
               .padding(.top, 4)
-            VStack(spacing: 10) {
-              ForEach(workouts) { workout in
-                NavigationLink {
-                  WorkoutDetailView(workout: workout)
-                } label: {
-                  WorkoutRow(workout: workout)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("workout-row")
+            ForEach(workouts) { workout in
+              NavigationLink {
+                WorkoutDetailView(workout: workout)
+              } label: {
+                WorkoutRow(workout: workout)
               }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("workout-row")
             }
           }
           .padding(20)
@@ -147,14 +128,15 @@ struct InsightsView: View {
   private var summary: some View {
     let calendar = Calendar.current
     let cutoff = range.cutoffDate(relativeTo: now, calendar: calendar)
-    let records = workouts.filter { (cutoff...now).contains($0.startDate) }
-    let grouped = Dictionary(grouping: records) {
-      range.bucketStart(for: $0.startDate, calendar: calendar)
+    let records = workouts.prefix { $0.startDate >= cutoff }.filter { $0.startDate <= now }
+    let distances = records.reduce(into: [Date: Double]()) { totals, workout in
+      let date = range.bucketStart(for: workout.startDate, calendar: calendar)
+      totals[date, default: 0] += workout.distance
     }
     let points = range.bucketStarts(relativeTo: now, calendar: calendar).map { date in
       DistancePoint(
         date: date, label: range.axisLabel(for: max(date, cutoff)),
-        distance: grouped[date, default: []].reduce(0) { $0 + $1.distance })
+        distance: distances[date, default: 0])
     }
     let layout =
       size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout())
@@ -169,16 +151,7 @@ struct InsightsView: View {
           .font(.subheadline)
           .foregroundStyle(TokyoTheme.secondaryText)
       } else {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          Text(MetricFormatter.distance(points.reduce(0) { $0 + $1.distance }))
-            .font(.system(.largeTitle, design: .rounded, weight: .bold))
-            .monospacedDigit()
-            .foregroundStyle(TokyoTheme.primaryText)
-          Text(MetricFormatter.unit.uppercased())
-            .font(.caption.weight(.bold))
-            .tracking(1.4)
-            .foregroundStyle(TokyoTheme.secondaryText)
-        }
+        DistanceReadout(meters: records.reduce(0) { $0 + $1.distance })
         layout {
           MetricCell(label: "Workouts", value: "\(records.count)")
           MetricCell.time(records.reduce(0) { $0 + $1.duration })
@@ -187,33 +160,47 @@ struct InsightsView: View {
           .fill(TokyoTheme.raised)
           .frame(height: 1)
         SectionTitle(title: range.chartTitle)
-        Chart(points) { point in
-          BarMark(
-            x: .value("Period", point.label),
-            y: .value(MetricFormatter.unit, point.distance / MetricFormatter.metersPerUnit)
-          )
-          .foregroundStyle(TokyoTheme.cyan)
-          .cornerRadius(6)
-        }
-        .chartXAxis {
-          AxisMarks { _ in
-            AxisValueLabel()
-              .foregroundStyle(TokyoTheme.secondaryText)
-          }
-        }
-        .chartYAxis {
-          AxisMarks(position: .leading) { _ in
-            AxisGridLine()
-              .foregroundStyle(TokyoTheme.raised)
-            AxisValueLabel()
-              .foregroundStyle(TokyoTheme.secondaryText)
-          }
-        }
-        .frame(height: 160)
+        distanceChart(points)
       }
     }
     .padding(16)
     .tokyoCard()
+  }
+
+  @ViewBuilder
+  private func distanceChart(_ points: [DistancePoint]) -> some View {
+    if size.isAccessibilitySize {
+      ForEach(points) { point in
+        let value = MetricFormatter.distance(point.distance)
+        MetricCell(
+          label: point.label, value: "\(value) \(MetricFormatter.unit)",
+          spoken: "\(value) \(MetricFormatter.spokenUnit)")
+      }
+    } else {
+      Chart(points) { point in
+        BarMark(
+          x: .value("Period", point.label),
+          y: .value(MetricFormatter.unit, point.distance / MetricFormatter.metersPerUnit)
+        )
+        .foregroundStyle(TokyoTheme.cyan)
+        .cornerRadius(6)
+      }
+      .chartXAxis {
+        AxisMarks { _ in
+          AxisValueLabel(collisionResolution: .greedy(minimumSpacing: 4))
+            .foregroundStyle(TokyoTheme.secondaryText)
+        }
+      }
+      .chartYAxis {
+        AxisMarks(position: .leading) { _ in
+          AxisGridLine()
+            .foregroundStyle(TokyoTheme.raised)
+          AxisValueLabel()
+            .foregroundStyle(TokyoTheme.secondaryText)
+        }
+      }
+      .frame(height: 160)
+    }
   }
 }
 
@@ -235,12 +222,15 @@ private struct WorkoutRow: View {
       ? AnyLayout(VStackLayout(alignment: .leading))
       : AnyLayout(HStackLayout(spacing: 14))
     layout {
-      Image(systemName: workout.activity.systemImage)
-        .font(.title3)
-        .foregroundStyle(workout.activity == .run ? TokyoTheme.magenta : TokyoTheme.cyan)
-        .frame(width: 46, height: 46)
-        .background(TokyoTheme.raised)
-        .clipShape(Circle())
+      if !size.isAccessibilitySize {
+        Image(systemName: workout.activity.systemImage)
+          .font(.title3)
+          .foregroundStyle(workout.activity == .run ? TokyoTheme.magenta : TokyoTheme.cyan)
+          .frame(width: 46, height: 46)
+          .background(TokyoTheme.raised)
+          .clipShape(Circle())
+          .accessibilityHidden(true)
+      }
 
       VStack(alignment: .leading, spacing: 4) {
         Text(workout.activity.title)
@@ -257,8 +247,8 @@ private struct WorkoutRow: View {
           .font(.caption)
           .foregroundStyle(TokyoTheme.secondaryText)
       }
-      Spacer()
-      VStack(alignment: .trailing, spacing: 4) {
+      if !size.isAccessibilitySize { Spacer() }
+      VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: 4) {
         Text("\(MetricFormatter.distance(workout.distance)) \(MetricFormatter.unit)")
           .font(.system(.headline, design: .rounded, weight: .semibold))
           .monospacedDigit()
@@ -267,10 +257,14 @@ private struct WorkoutRow: View {
           .font(.caption.monospacedDigit())
           .foregroundStyle(TokyoTheme.secondaryText)
       }
-      Image(systemName: "chevron.right")
-        .font(.caption.bold())
-        .foregroundStyle(TokyoTheme.secondaryText)
+      if !size.isAccessibilitySize {
+        Image(systemName: "chevron.right")
+          .font(.caption.bold())
+          .foregroundStyle(TokyoTheme.secondaryText)
+          .accessibilityHidden(true)
+      }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 14)
     .padding(.vertical, 12)
     .tokyoCard()
