@@ -100,14 +100,14 @@ final class HealthKitSyncTests: XCTestCase {
   }
 
   func testWorkoutMetadataIncludesElevationOnlyWhenAvailable() {
-    let withElevation = makeSnapshot(elevationPoints: [100, 106, 112], elevationGain: 12)
+    let withElevation = makeHealthTestSnapshot(elevationPoints: [100, 106, 112], elevationGain: 12)
     let metadata = LiveHealthStoreClient.workoutMetadata(for: withElevation)
     XCTAssertEqual(metadata[HKMetadataKeyIndoorWorkout] as? Bool, false)
     XCTAssertEqual(metadata[HKMetadataKeyExternalUUID] as? String, withElevation.id.uuidString)
     let ascended = metadata[HKMetadataKeyElevationAscended] as? HKQuantity
     XCTAssertEqual(ascended?.doubleValue(for: .meter()), 12)
 
-    let withoutElevation = makeSnapshot(elevationPoints: [100, 106], elevationGain: 0)
+    let withoutElevation = makeHealthTestSnapshot(elevationPoints: [100, 106], elevationGain: 0)
     let plainMetadata = LiveHealthStoreClient.workoutMetadata(for: withoutElevation)
     XCTAssertNil(plainMetadata[HKMetadataKeyElevationAscended])
   }
@@ -120,7 +120,7 @@ final class HealthKitSyncTests: XCTestCase {
       let client = FakeHealthStoreClient()
       client.authorizationStatus = permission
       let service = HealthKitService(client: client)
-      let record = try WorkoutRecord(snapshot: makeSnapshot())
+      let record = try WorkoutRecord(snapshot: makeHealthTestSnapshot())
       let export = try record.save(in: context, health: service)
 
       let saved = try ModelContext(container).fetch(FetchDescriptor<WorkoutRecord>())
@@ -139,7 +139,7 @@ final class HealthKitSyncTests: XCTestCase {
     let client = FakeHealthStoreClient()
     client.authorizationStatus = .sharingAuthorized
     let service = HealthKitService(client: client)
-    let record = try WorkoutRecord(snapshot: makeSnapshot())
+    let record = try WorkoutRecord(snapshot: makeHealthTestSnapshot())
     let export = try record.save(in: context, health: service)
     context.delete(record)
     try context.save()
@@ -157,7 +157,7 @@ final class HealthKitSyncTests: XCTestCase {
     let service = HealthKitService(client: client)
     await service.refreshAuthorizationStatus()
 
-    let record = try WorkoutRecord(snapshot: makeSnapshot())
+    let record = try WorkoutRecord(snapshot: makeHealthTestSnapshot())
     let attempt = try XCTUnwrap(record.save(in: context, health: service))
     XCTAssertNil(service.sync(record, in: context))
     let deletedWhileBusy = await service.deleteWorkout(record)
@@ -187,14 +187,14 @@ final class HealthKitSyncTests: XCTestCase {
     let service = HealthKitService(client: client)
     await service.refreshAuthorizationStatus()
 
-    let pending = try WorkoutRecord(snapshot: makeSnapshot())
+    let pending = try WorkoutRecord(snapshot: makeHealthTestSnapshot())
     pending.needsHealthSync = true
-    let alreadySynced = try WorkoutRecord(snapshot: makeSnapshot())
+    let alreadySynced = try WorkoutRecord(snapshot: makeHealthTestSnapshot())
     alreadySynced.healthKitWorkoutID = UUID()
     alreadySynced.needsHealthSync = false
-    let localOnly = try WorkoutRecord(snapshot: makeSnapshot())
+    let localOnly = try WorkoutRecord(snapshot: makeHealthTestSnapshot())
     try localOnly.save(in: context, health: nil)
-    let missingRoute = try WorkoutRecord(snapshot: makeSnapshot())
+    let missingRoute = try WorkoutRecord(snapshot: makeHealthTestSnapshot())
     missingRoute.routeData = Data("[]".utf8)
     missingRoute.needsHealthSync = true
 
@@ -217,7 +217,7 @@ final class HealthKitSyncTests: XCTestCase {
     let client = FakeHealthStoreClient()
     client.authorizationStatus = .sharingAuthorized
     let service = HealthKitService(client: client)
-    let record = try WorkoutRecord(snapshot: makeSnapshot())
+    let record = try WorkoutRecord(snapshot: makeHealthTestSnapshot())
     let healthID = UUID()
     record.healthKitWorkoutID = healthID
 
@@ -247,65 +247,5 @@ final class HealthKitSyncTests: XCTestCase {
     XCTAssertFalse(localOnly)
     XCTAssertEqual(
       client.deletions, [.linked(healthID), .external(record.id), .external(record.id)])
-  }
-
-  private func makeSnapshot(
-    elevationPoints: [Double] = [0, 0], elevationGain: Double = 0
-  ) -> WorkoutSnapshot {
-    let start = Date(timeIntervalSince1970: 10_000)
-    let route = elevationPoints.enumerated().map { index, altitude in
-      RoutePoint(
-        location: makeTestLocation(
-          latitude: 41 + Double(index) * 0.001, altitude: altitude,
-          timestamp: start.addingTimeInterval(Double(index * 10))),
-        startsNewSegment: index == 0)
-    }
-    return WorkoutSnapshot(
-      activity: .walk,
-      startDate: start,
-      endDate: start.addingTimeInterval(80),
-      duration: 60,
-      distance: 111,
-      elevationGain: elevationGain,
-      route: route,
-      pauses: [
-        WorkoutPause(startDate: start.addingTimeInterval(30), endDate: start.addingTimeInterval(50))
-      ]
-    )
-  }
-}
-
-@MainActor
-private final class FakeHealthStoreClient: HealthStoreClient {
-  var isHealthDataAvailable = true
-  var authorizationStatus: HKAuthorizationStatus = .notDetermined
-  var nextSaveID = UUID()
-  var requestedTypes: Set<HKSampleType> = []
-  var deniedType: HKSampleType?
-  var exports: [WorkoutSnapshot] = []
-  var requestFails = false
-  var saveFails = false
-  var deletions: [HealthWorkoutReference] = []
-  var deleteFails = false
-
-  func authorizationStatus(for type: HKSampleType) -> HKAuthorizationStatus {
-    type == deniedType ? .sharingDenied : authorizationStatus
-  }
-
-  func requestAuthorization(toShare types: Set<HKSampleType>) async throws {
-    if requestFails { throw HealthSyncError.workoutCreationFailed }
-    requestedTypes = types
-    authorizationStatus = .sharingAuthorized
-  }
-
-  func save(_ snapshot: WorkoutSnapshot) async throws -> UUID {
-    exports.append(snapshot)
-    if saveFails { throw HealthSyncError.workoutCreationFailed }
-    return nextSaveID
-  }
-
-  func deleteWorkout(_ reference: HealthWorkoutReference) async throws {
-    deletions.append(reference)
-    if deleteFails { throw HealthSyncError.deleteFailed }
   }
 }

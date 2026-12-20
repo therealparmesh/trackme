@@ -65,7 +65,7 @@ struct WorkoutDetailView: View {
       }
     }
     .alert("Delete this workout?", isPresented: $isConfirmingDelete) {
-      if workout.healthReference != nil && health.isConnected {
+      if workout.healthReference != nil && (health.isConnected || health.writeAccess == nil) {
         Button("Delete from both", role: .destructive) { deleteWorkout(includingHealth: true) }
       }
       Button("Delete only from trackme", role: .destructive) {
@@ -110,6 +110,10 @@ struct WorkoutDetailView: View {
               .padding(.vertical, 10)
               .background(TokyoTheme.cyan, in: Capsule())
           }
+        } else if health.writeAccess == nil {
+          ProgressView("Checking Apple Health")
+            .tint(TokyoTheme.cyan)
+            .foregroundStyle(TokyoTheme.primaryText)
         } else {
           Text("Connect Apple Health in Settings to retry this incomplete sync.")
             .font(.subheadline)

@@ -195,18 +195,22 @@ final class WorkoutRecord {
   @MainActor
   @discardableResult
   func save(in context: ModelContext, health: HealthKitService?) throws -> Task<Void, Never>? {
-    needsHealthSync = health?.isConnected ?? false
+    let hasCurrentAuth = health?.hasCurrentAuthorization ?? false
+    needsHealthSync = hasCurrentAuth && (health?.isConnected ?? false)
     context.insert(self)
     try context.save()
     guard let health else { return nil }
-    if health.writeAccess != nil { return health.sync(self, in: context) }
+    if hasCurrentAuth { return health.sync(self, in: context) }
 
-    // A recovered workout can be saved before the first HealthKit check finishes.
+    // Wait for an initial or in-flight HealthKit check before deciding whether to sync.
     return Task {
       await health.refreshAuthorizationStatus()
       guard health.isConnected, modelContext === context else { return }
       needsHealthSync = true
-      guard (try? context.save()) != nil else { return }
+      guard (try? context.save()) != nil else {
+        needsHealthSync = false
+        return
+      }
       await health.sync(self, in: context)?.value
     }
   }
