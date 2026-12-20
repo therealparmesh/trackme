@@ -5,8 +5,8 @@
 - App Store name: trackme: walk & run
 - On-device name: trackme
 - Bundle ID: com.parmscript.trackme
-- Version: 1.0.11
-- Build: 30
+- Version: 1.0.12
+- Build: 31
 - Primary category: Health & Fitness
 - Subtitle: Walk and run tracker
 
@@ -34,10 +34,10 @@ trackme keeps the experience focused:
 
 ## What's New
 
-Tightens sub-second GPS jump filtering so rapid location bursts cannot add
-false distance, and refines the Track, History, Workout Detail, and Settings
-screens with an edge-to-edge live map, color-coded GPS status, and unified
-dark-mode cards and typography.
+Distance tracking is more reliable when you start on the move or recover an
+interrupted workout. The map now centers on your last recorded point when you
+pause. We also fixed Apple Health sync after recovery, corrected History totals
+around daylight saving time, and improved support for larger text.
 
 ## Keywords
 
@@ -69,7 +69,7 @@ Use the iPhone images in `app-store-screenshots/` in this order.
 Data Not Collected, based on trackme having no developer backend,
 analytics, advertising, or third-party SDKs. Workout and route history remain on
 the device. If the user enables Apple Health, trackme writes
-completed workouts, distance, and routes to Apple Health.
+completed workouts, distance, routes and available elevation gain to Apple Health.
 
 Re-evaluate this answer before every submission if networking, analytics, crash
 reporting, advertising, accounts, or cloud sync are added.
