@@ -33,7 +33,7 @@ struct SettingsView: View {
         }
       } footer: {
         Text(
-          "When sync is on, completed workouts, distance and GPS routes are added to Apple Health."
+          "Sync adds workouts, distance, GPS routes and available elevation gain to Apple Health."
         )
         .foregroundStyle(TokyoTheme.secondaryText)
       }

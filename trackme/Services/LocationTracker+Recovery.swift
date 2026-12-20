@@ -4,10 +4,10 @@ import Foundation
 extension LocationTracker {
   @discardableResult
   func restoreActiveWorkoutIfAvailable(
-    now date: Date? = nil, alreadySaved: (UUID) throws -> Bool = { _ in false }
+    alreadySaved: (UUID) throws -> Bool = { _ in false }
   ) -> Bool {
     guard state == .idle else { return false }
-    let current = date ?? now()
+    let current = now()
     recoveryBlocked = false
     storageWarning = nil
     let draft: ActiveWorkoutDraft
@@ -59,7 +59,7 @@ extension LocationTracker {
     if checkpoint, let lastCheckpoint, (0..<10).contains(date.timeIntervalSince(lastCheckpoint)) {
       return
     }
-    guard let draft = activeDraft else { return }
+    guard let draft = activeDraft(at: date) else { return }
     lastCheckpoint = date
     let warning = "Recovery unavailable. Keep the app open until you save your workout."
     if checkpoint {
@@ -89,7 +89,7 @@ extension LocationTracker {
     distance = draft.distance
     route = draft.route
     lastAcceptedLocation = draft.startsNewSegment ? nil : draft.route.last?.location
-    lastUsableLocation = lastAcceptedLocation
+    speedReference = draft.speedReference?.location ?? lastAcceptedLocation
     lastReadyLocation = draft.lastReadyLocation?.location
     lastLocationUpdateAt = draft.lastRawLocationUpdateAt
     lastUsableLocationUpdateAt =
@@ -98,7 +98,7 @@ extension LocationTracker {
     errorMessage = locationPermissionMessage
   }
 
-  private var activeDraft: ActiveWorkoutDraft? {
+  private func activeDraft(at date: Date) -> ActiveWorkoutDraft? {
     guard let startDate, state != .idle else { return nil }
     return ActiveWorkoutDraft(
       state: state == .tracking ? .tracking : .paused,
@@ -116,8 +116,9 @@ extension LocationTracker {
       },
       lastRawLocationUpdateAt: lastLocationUpdateAt,
       lastUsableLocationUpdateAt: lastUsableLocationUpdateAt,
+      speedReference: speedReference.map { RoutePoint(location: $0, startsNewSegment: false) },
       sessionID: sessionID,
-      checkpointDate: recordingDate(now())
+      checkpointDate: recordingDate(date)
     )
   }
 }

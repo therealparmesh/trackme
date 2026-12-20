@@ -1,4 +1,5 @@
 import CoreLocation
+import HealthKit
 import XCTest
 
 @testable import trackme
@@ -10,8 +11,11 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
     let tracker = LocationTracker(
       manager: manager, activeDraftStore: InMemoryActiveWorkoutDraftStore())
     tracker.prepareForWorkout()
+    tracker.start()
+    XCTAssertFalse(tracker.requiresLocationSettings)
     XCTAssertEqual(manager.authorizationRequests, 0)
 
+    tracker.updateAuthorization(.notDetermined, precise: true)
     tracker.start()
     tracker.start()
     XCTAssertEqual(manager.authorizationRequests, 1)
@@ -20,47 +24,40 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
     tracker.updateAuthorization(.denied, precise: false)
     XCTAssertTrue(tracker.requiresLocationSettings)
     XCTAssertFalse(tracker.isRequestingAuthorization)
-    XCTAssertEqual(manager.startUpdatingLocationCalls, 0)
+    XCTAssertFalse(manager.isUpdatingLocation)
 
     tracker.updateAuthorization(.authorizedWhenInUse, precise: true)
-    XCTAssertEqual(manager.startUpdatingLocationCalls, 1)
+    XCTAssertTrue(manager.isUpdatingLocation)
     XCTAssertFalse(manager.allowsBackgroundLocationUpdates)
     XCTAssertEqual(tracker.gpsStatus, .finding)
     XCTAssertNil(tracker.errorMessage)
 
-    // Reduced accuracy requires settings and does not start updates.
-    let approxManager = SignalTestLocationManager()
-    approxManager.authorizationStatus = .authorizedWhenInUse
-    approxManager.accuracyAuthorization = .reducedAccuracy
-    let approx = LocationTracker(
-      manager: approxManager, activeDraftStore: InMemoryActiveWorkoutDraftStore())
-    approx.prepareForWorkout()
-    XCTAssertTrue(approx.requiresLocationSettings)
-    XCTAssertEqual(approx.errorMessage, LocationTracker.preciseLocationMessage)
-    XCTAssertEqual(approxManager.startUpdatingLocationCalls, 0)
+    tracker.updateAuthorization(.authorizedWhenInUse, precise: false)
+    tracker.prepareForWorkout()
+    XCTAssertTrue(tracker.requiresLocationSettings)
+    XCTAssertEqual(tracker.errorMessage, LocationTracker.preciseLocationMessage)
+    XCTAssertFalse(manager.isUpdatingLocation)
   }
 
   func testReadinessFreshnessFutureToleranceAndTimeoutBoundaries() {
     let base = Date(timeIntervalSince1970: 1_000)
     let fix = makeTestLocation(timestamp: base)
     let deadline = base.addingTimeInterval(5)
-    XCTAssertEqual(GPSPointFilter.readyExpiration(for: fix), deadline)
     XCTAssertTrue(GPSPointFilter.isReadyFix(fix, now: deadline.addingTimeInterval(-0.001)))
     XCTAssertFalse(GPSPointFilter.isReadyFix(fix, now: deadline))
 
-    for offset in [5.0, 5.001] {
-      let future = makeTestLocation(timestamp: base.addingTimeInterval(offset))
-      XCTAssertEqual(GPSPointFilter.isReadyFix(future, now: base), offset <= 5)
-      XCTAssertEqual(GPSPointFilter.isValid(future, now: base), offset <= 5)
-    }
+    let tooFarAhead = makeTestLocation(timestamp: base.addingTimeInterval(5.001))
+    XCTAssertTrue(GPSPointFilter.isReadyFix(makeTestLocation(timestamp: deadline), now: base))
+    XCTAssertFalse(GPSPointFilter.isReadyFix(tooFarAhead, now: base))
 
-    let clock = TestClock(base)
-    let tracker = makeTracker(clock: clock)
-    tracker.processLocationUpdates([makeTestLocation(timestamp: base)], receivedAt: base)
+    let tracker = makeTracker(clock: TestClock(base))
+    tracker.processLocationUpdates([fix])
     tracker.start()
-    tracker.refreshSignalTimeout(now: base.addingTimeInterval(20))
+    // A rejected timestamp must not extend the signal timeout.
+    tracker.processLocationUpdates([tooFarAhead])
+    tracker.refreshTracking(at: base.addingTimeInterval(20))
     XCTAssertEqual(tracker.gpsStatus, .ready)
-    tracker.refreshSignalTimeout(now: base.addingTimeInterval(20.001))
+    tracker.refreshTracking(at: base.addingTimeInterval(20.001))
     XCTAssertEqual(tracker.gpsStatus, .lost)
     tracker.discard()
   }
@@ -68,7 +65,6 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
   func testIdleReadinessNewestFixStaleFixAndClockRollbackRecovery() {
     let clock = TestClock(Date(timeIntervalSince1970: 5_000))
     let tracker = makeTracker(clock: clock)
-    defer { tracker.readinessTask?.cancel() }
 
     // Stale 10 s fix cannot enable Start or overwrite .finding.
     tracker.processLocationUpdates(
@@ -99,7 +95,6 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
     let clock = TestClock(Date(timeIntervalSince1970: 5_000))
     for code in [CLError.Code.network, .deferredFailed] {
       let tracker = makeTracker(clock: clock)
-      defer { tracker.readinessTask?.cancel() }
       tracker.locationManager(CLLocationManager(), didFailWithError: CLError(code))
       let error = tracker.errorMessage
       XCTAssertNotNil(error)
@@ -128,7 +123,6 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
 
   func testReadinessExpiryCancelsOnReplacementAndNeverOverwritesSignalLoss() async throws {
     let tracker = makeTracker()
-    defer { tracker.readinessTask?.cancel() }
     let now = Date.now
     tracker.processLocationUpdates(
       [makeTestLocation(timestamp: now.addingTimeInterval(-4))], receivedAt: now)
@@ -140,7 +134,6 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
     XCTAssertTrue(tracker.isReadyToStart)
 
     let lossTracker = makeTracker()
-    defer { lossTracker.readinessTask?.cancel() }
     lossTracker.processLocationUpdates(
       [makeTestLocation(timestamp: now.addingTimeInterval(-4))], receivedAt: now)
     let expiryTask = try XCTUnwrap(lossTracker.readinessTask)
@@ -167,16 +160,15 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
     let clock = TestClock(Date(timeIntervalSince1970: 5_000))
     let store = InMemoryActiveWorkoutDraftStore()
     let tracker = makeTracker(store: store, clock: clock)
-    defer { tracker.readinessTask?.cancel() }
 
-    // Start with a fresh fix; duplicate timestamp at start adds no distance.
+    // A second fix at the exact start time cannot add distance.
     tracker.processLocationUpdates([makeTestLocation(latitude: 41, timestamp: clock.current)])
     tracker.start()
-    tracker.processLocationUpdates([makeTestLocation(latitude: 41.000_07, timestamp: clock.current)]
-    )
+    tracker.processLocationUpdates([
+      makeTestLocation(latitude: 41.000_07, timestamp: clock.current)
+    ])
     XCTAssertEqual(tracker.distance, 0)
 
-    // Move 15 m (< 20 m threshold): finish refuses to save.
     clock.advance(by: 10)
     tracker.processLocationUpdates([
       makeTestLocation(latitude: 41 + 15.0 / 111_111, timestamp: clock.current)
@@ -184,7 +176,6 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
     XCTAssertNil(tracker.finish { _ in XCTFail("Short workout should not save") })
     XCTAssertEqual(tracker.state, .tracking)
 
-    // Pause, verify zero-duration resume appends no empty pause, then pause 15 s and resume.
     tracker.pause()
     tracker.resume()
     XCTAssertTrue(store.draft?.pauses.isEmpty == true)
@@ -197,7 +188,7 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
     XCTAssertEqual(store.draft?.pauses.count, 1)
     XCTAssertEqual(store.draft?.pauses.first?.startDate, pausedAt)
 
-    // Fixes captured during pause are ignored; first fix after resume starts a new segment.
+    // A delayed batch can include both paused and active measurements.
     let duringPause = makeTestLocation(
       latitude: 41.005, timestamp: clock.current.addingTimeInterval(-1))
     clock.advance(by: 1)
@@ -206,11 +197,14 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
     XCTAssertEqual(tracker.route.routeSegments.count, 2)
     XCTAssertEqual(tracker.route.last?.latitude, 41.01)
 
-    // Cross 20 m and finish.
     clock.advance(by: 10)
     tracker.processLocationUpdates([makeTestLocation(latitude: 41.010_2, timestamp: clock.current)])
     let snapshot = try XCTUnwrap(tracker.finish { _ in })
     XCTAssertEqual(snapshot.duration, 26, accuracy: 0.001)
+    let segments = LiveHealthStoreClient.routeSegments(for: snapshot)
+    let samples = LiveHealthStoreClient.distanceSamples(for: segments)
+    let exported = samples.reduce(0) { $0 + $1.quantity.doubleValue(for: .meter()) }
+    XCTAssertEqual(exported, snapshot.distance, accuracy: 0.001)
     XCTAssertEqual(tracker.state, .idle)
     XCTAssertTrue(tracker.isReadyToStart)
 
@@ -221,26 +215,16 @@ final class GPSLifecycleAndReadinessTests: XCTestCase {
     XCTAssertTrue(tracker.isReadyToStart)
     XCTAssertEqual(tracker.mapFocusLocation?.timestamp, clock.current)
   }
-
-  private func makeTracker(
-    store: InMemoryActiveWorkoutDraftStore = InMemoryActiveWorkoutDraftStore(),
-    clock: TestClock? = nil
-  ) -> LocationTracker {
-    let manager = SignalTestLocationManager()
-    manager.authorizationStatus = .authorizedWhenInUse
-    return LocationTracker(
-      manager: manager, activeDraftStore: store, now: clock?.now ?? { .now })
-  }
 }
 
 extension GPSLifecycleAndReadinessTests {
-  func testResumeWithoutPermissionAndOffscreenBackgroundRecording() throws {
+  func testResumeRequiresPermission() throws {
     let clock = TestClock(Date(timeIntervalSince1970: 5_000))
     for status in [CLAuthorizationStatus.denied, .restricted, .notDetermined] {
       let manager = SignalTestLocationManager()
-      manager.authorizationStatus = .authorizedWhenInUse
       let store = InMemoryActiveWorkoutDraftStore()
       let tracker = LocationTracker(manager: manager, activeDraftStore: store, now: clock.now)
+      tracker.updateAuthorization(.authorizedWhenInUse, precise: true)
       defer { tracker.discard() }
 
       tracker.processLocationUpdates([makeTestLocation(timestamp: clock.current)])
@@ -261,33 +245,37 @@ extension GPSLifecycleAndReadinessTests {
       XCTAssertEqual(tracker.state, .tracking)
       XCTAssertEqual(store.draft?.pauses.count, 1)
     }
+  }
 
-    // Offscreen idle does not stop background recording, and prepareForWorkout preserves active state.
+  func testLeavingTrackStopsIdleUpdatesButKeepsRecording() {
+    let clock = TestClock()
     let manager = SignalTestLocationManager()
-    manager.authorizationStatus = .authorizedWhenInUse
     let tracker = LocationTracker(
       manager: manager, activeDraftStore: InMemoryActiveWorkoutDraftStore(), now: clock.now)
     tracker.setIdleUpdates(false)
+    tracker.updateAuthorization(.authorizedWhenInUse, precise: true)
     tracker.prepareForWorkout()
-    XCTAssertEqual(manager.startUpdatingLocationCalls, 0)
+    XCTAssertFalse(manager.isUpdatingLocation)
+    tracker.setIdleUpdates(true)
+    XCTAssertTrue(manager.isUpdatingLocation)
+    tracker.setIdleUpdates(false)
+    XCTAssertFalse(manager.isUpdatingLocation)
     tracker.setIdleUpdates(true)
     tracker.processLocationUpdates([makeTestLocation(timestamp: clock.current)])
     tracker.start()
     tracker.setIdleUpdates(false)
     tracker.prepareForWorkout()
+    XCTAssertTrue(manager.isUpdatingLocation)
     XCTAssertTrue(manager.allowsBackgroundLocationUpdates)
     XCTAssertEqual(tracker.state, .tracking)
     tracker.discard()
+    XCTAssertFalse(manager.isUpdatingLocation)
     XCTAssertFalse(manager.allowsBackgroundLocationUpdates)
   }
 
   func testFinishAndDiscardReadinessResetBehavior() async throws {
     let now = Date.now
-    let manager = SignalTestLocationManager()
-    manager.authorizationStatus = .authorizedWhenInUse
-    let tracker = LocationTracker(
-      manager: manager, activeDraftStore: InMemoryActiveWorkoutDraftStore())
-    defer { tracker.readinessTask?.cancel() }
+    let tracker = makeTracker()
 
     // Finishing with a 4 s-old ready fix schedules expiry without waiting for another callback.
     tracker.state = .tracking

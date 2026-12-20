@@ -17,6 +17,7 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
 
   static let locationAccessMessage = "Allow location access while using trackme."
   static let preciseLocationMessage = "Turn on Precise Location for trackme."
+  static let clockMessage = "Check your iPhone clock before resuming, or finish the saved portion."
 
   @ObservationIgnored let manager: LocationManagerClient
   @ObservationIgnored let activeDraftStore: ActiveWorkoutDraftStoring
@@ -36,7 +37,8 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
   var recoveryBlocked = false
   var lastReadyLocation: CLLocation?
 
-  var authorizationStatus: CLAuthorizationStatus = .notDetermined
+  // nil until Core Location delivers the initial authorization callback.
+  var authorizationStatus: CLAuthorizationStatus?
   var hasPreciseLocation = true
   var sessionID = UUID()
   var startDate: Date?
@@ -44,7 +46,7 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
   var pausedDuration: TimeInterval = 0
   var pauses: [WorkoutPause] = []
   var lastAcceptedLocation: CLLocation?
-  @ObservationIgnored var lastUsableLocation: CLLocation?
+  @ObservationIgnored var speedReference: CLLocation?
   var lastLocationUpdateAt: Date?
   var lastUsableLocationUpdateAt: Date?
   @ObservationIgnored var lastCheckpoint: Date?
@@ -65,8 +67,6 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
     manager.desiredAccuracy = kCLLocationAccuracyBest
     manager.distanceFilter = kCLDistanceFilterNone
     manager.pausesLocationUpdatesAutomatically = false
-    authorizationStatus = manager.authorizationStatus
-    hasPreciseLocation = manager.accuracyAuthorization == .fullAccuracy
   }
 
   deinit {
@@ -88,7 +88,7 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
   }
 
   func prepareForWorkout() {
-    guard state == .idle, idleUpdatesEnabled else { return }
+    guard state == .idle, idleUpdatesEnabled, let authorizationStatus else { return }
 
     switch authorizationStatus {
     case .authorizedAlways, .authorizedWhenInUse:
@@ -126,9 +126,6 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
     lastLocationUpdateAt = max(startedAt, fix.timestamp)
     lastUsableLocationUpdateAt = startedAt
     append(fix, timestamp: startedAt)
-    // Keep original measurement timestamp so initial speed checks reflect true elapsed time.
-    lastAcceptedLocation = fix
-    lastUsableLocation = fix
     beginTracking(signal: .ready)
   }
 
@@ -153,7 +150,7 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
     let resumedAt = now()
     if let pausedAt {
       guard resumedAt >= pausedAt else {
-        recoveryMessage = "Check your iPhone clock before resuming, or finish the saved portion."
+        recoveryMessage = Self.clockMessage
         return
       }
       let gap = resumedAt.timeIntervalSince(pausedAt)
@@ -207,18 +204,17 @@ extension LocationTracker {
 
   func breakSegment() {
     lastAcceptedLocation = nil
-    lastUsableLocation = nil
+    speedReference = nil
   }
 
   func append(_ location: CLLocation, timestamp: Date? = nil, leg: CLLocationDistance = 0) {
-    let previous = lastAcceptedLocation
     distance += leg
-    let point = RoutePoint(
-      location: location, startsNewSegment: previous == nil, timestamp: timestamp)
-    let accepted = timestamp == nil ? location : point.location
-    lastAcceptedLocation = accepted
-    lastUsableLocation = accepted
-    route.append(point)
+    // The route starts when Start is tapped. Speed uses the original measurement time.
+    route.append(
+      RoutePoint(
+        location: location, startsNewSegment: lastAcceptedLocation == nil, timestamp: timestamp))
+    lastAcceptedLocation = location
+    speedReference = location
   }
 
   // A wall-clock correction must not erase elapsed time or invalidate a draft.
@@ -282,9 +278,7 @@ extension LocationTracker {
           return
         }
         guard let self else { return }
-        let current = self.now()
-        self.updateElapsed(at: current)
-        self.refreshSignalTimeout(now: current)
+        self.refreshTracking(at: self.now())
       }
     }
   }
@@ -336,10 +330,10 @@ extension LocationTracker {
   }
 
   var requiresLocationSettings: Bool {
-    authorizationStatus != .notDetermined && !canRecordLocation
+    authorizationStatus != nil && authorizationStatus != .notDetermined && !canRecordLocation
   }
 
-  var isAuthorized: Bool {
+  private var isAuthorized: Bool {
     authorizationStatus == .authorizedAlways || authorizationStatus == .authorizedWhenInUse
   }
 

@@ -46,26 +46,25 @@ struct RootView: View {
     .tint(TokyoTheme.cyan)
     .environment(tracker)
     .environment(health)
-    .task {
-      guard !AppEnvironment.isRunningTests || AppEnvironment.isUITest else { return }
+    .onChange(of: tracker.authorizationStatus != nil, initial: true) { _, ready in
+      guard ready, !AppEnvironment.isRunningTests || AppEnvironment.isUITest else { return }
       restore()
-      syncPendingHealthWorkouts()
+    }
+    .task(id: scenePhase) {
+      guard scenePhase == .active, !AppEnvironment.isRunningTests, !AppEnvironment.isUITest else {
+        return
+      }
+      let wasConnected = health.isConnected
+      await health.refreshAuthorizationStatus()
+      // New connections trigger the same retry through onChange below.
+      if wasConnected && !Task.isCancelled { syncPendingHealthWorkouts() }
     }
     .onChange(of: selectedTab) { updateLocation() }
     .onChange(of: scenePhase) {
-      if scenePhase == .active {
-        health.refreshAuthorizationStatus()
-        syncPendingHealthWorkouts()
-      }
       if scenePhase == .background { tracker.saveActiveDraft() }
       updateLocation()
     }
-    .onChange(of: health.isConnected) {
-      if health.isConnected { syncPendingHealthWorkouts() }
-    }
-    .onChange(of: autoSyncHealth) {
-      if autoSyncHealth { syncPendingHealthWorkouts() }
-    }
+    .onChange(of: health.isConnected && autoSyncHealth) { syncPendingHealthWorkouts() }
     .alert("Workout recovery unavailable", isPresented: $showRecoveryError) {
       Button("Keep file", role: .cancel) {}
       Button("Discard recovery file", role: .destructive) {

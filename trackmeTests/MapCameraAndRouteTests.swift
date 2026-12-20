@@ -4,7 +4,7 @@ import XCTest
 @testable import trackme
 
 final class MapCameraAndRouteTests: XCTestCase {
-  func testRouteTrailSeparatesDistinctSegments() throws {
+  func testRouteTrailSeparatesDistinctSegments() {
     let route = [
       routePoint(latitude: 41, startsNewSegment: true),
       routePoint(latitude: 41.001, startsNewSegment: false),
@@ -13,11 +13,7 @@ final class MapCameraAndRouteTests: XCTestCase {
     ]
 
     let lines = RouteTrailStyle.lines(from: route)
-    XCTAssertEqual(lines.count, 2)
-    XCTAssertEqual(try XCTUnwrap(lines[0].coordinates.first).latitude, 41, accuracy: 0.000_001)
-    XCTAssertEqual(try XCTUnwrap(lines[0].coordinates.last).latitude, 41.001, accuracy: 0.000_001)
-    XCTAssertEqual(try XCTUnwrap(lines[1].coordinates.first).latitude, 41.01, accuracy: 0.000_001)
-    XCTAssertEqual(try XCTUnwrap(lines[1].coordinates.last).latitude, 41.011, accuracy: 0.000_001)
+    XCTAssertEqual(lines.map { $0.coordinates.map(\.latitude) }, [[41, 41.001], [41.01, 41.011]])
   }
 
   func testRouteMapCameraFitsStandardShortAndDateLineRoutes() throws {

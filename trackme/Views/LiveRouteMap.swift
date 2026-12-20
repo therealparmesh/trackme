@@ -3,9 +3,9 @@ import MapKit
 import SwiftUI
 
 struct LiveRouteMap: View {
-  @Binding var camera: MapCameraPosition
   let tracker: LocationTracker
-  let recenter: () -> Void
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var camera: MapCameraPosition = .automatic
 
   var body: some View {
     ZStack {
@@ -51,6 +51,12 @@ struct LiveRouteMap: View {
         .frame(height: 40)
         .allowsHitTesting(false)
       }
+      .onChange(of: tracker.state, initial: true) {
+        recenter()
+      }
+      .onChange(of: tracker.mapFocusLocation?.timestamp) {
+        if !camera.positionedByUser { recenter() }
+      }
     }
     .overlay(alignment: .topLeading) {
       if tracker.state != .idle {
@@ -74,9 +80,10 @@ struct LiveRouteMap: View {
       }
     }
     .overlay(alignment: .bottomTrailing) {
-      if tracker.canRecordLocation {
+      if tracker.canRecordLocation || tracker.state == .paused {
         Button(action: recenter) {
           Image(systemName: "location.fill")
+            .font(.system(size: 18, weight: .semibold))
             .foregroundStyle(TokyoTheme.cyan)
             .frame(width: 44, height: 44)
             .background(TokyoTheme.background.opacity(0.92), in: Circle())
@@ -87,6 +94,12 @@ struct LiveRouteMap: View {
         .accessibilityLabel("Recenter map")
         .padding(16)
       }
+    }
+  }
+
+  private func recenter() {
+    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+      camera = RouteMapCamera.position(focusing: tracker.mapFocusLocation)
     }
   }
 

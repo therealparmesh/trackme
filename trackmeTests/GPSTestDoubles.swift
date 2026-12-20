@@ -19,8 +19,6 @@ final class TestClock {
 
 @MainActor
 final class SignalTestLocationManager: LocationManagerClient {
-  var authorizationStatus: CLAuthorizationStatus = .notDetermined
-  var accuracyAuthorization: CLAccuracyAuthorization = .fullAccuracy
   weak var delegate: CLLocationManagerDelegate?
   var activityType: CLActivityType = .other
   var desiredAccuracy: CLLocationAccuracy = kCLLocationAccuracyThreeKilometers
@@ -29,19 +27,18 @@ final class SignalTestLocationManager: LocationManagerClient {
   var allowsBackgroundLocationUpdates = false
   var showsBackgroundLocationIndicator = false
   var authorizationRequests = 0
-  var startUpdatingLocationCalls = 0
-  var stopUpdatingLocationCalls = 0
+  private(set) var isUpdatingLocation = false
 
   func requestWhenInUseAuthorization() {
     authorizationRequests += 1
   }
 
   func startUpdatingLocation() {
-    startUpdatingLocationCalls += 1
+    isUpdatingLocation = true
   }
 
   func stopUpdatingLocation() {
-    stopUpdatingLocationCalls += 1
+    isUpdatingLocation = false
   }
 }
 
@@ -59,7 +56,9 @@ final class InMemoryActiveWorkoutDraftStore: ActiveWorkoutDraftStoring {
     self.draft = draft
   }
 
-  func checkpoint(_ draft: ActiveWorkoutDraft, completion: @escaping @MainActor (Bool) -> Void) {
+  func checkpoint(
+    _ draft: ActiveWorkoutDraft, completion: @escaping @MainActor @Sendable (Bool) -> Void
+  ) {
     let saved = (try? save(draft)) != nil
     Task { @MainActor in completion(saved) }
   }
@@ -68,6 +67,17 @@ final class InMemoryActiveWorkoutDraftStore: ActiveWorkoutDraftStoring {
     if failClear { throw CocoaError(.fileWriteNoPermission) }
     draft = nil
   }
+}
+
+@MainActor
+func makeTracker(
+  store: ActiveWorkoutDraftStoring = InMemoryActiveWorkoutDraftStore(),
+  clock: TestClock? = nil
+) -> LocationTracker {
+  let tracker = LocationTracker(
+    manager: SignalTestLocationManager(), activeDraftStore: store, now: clock?.now ?? { .now })
+  tracker.updateAuthorization(.authorizedWhenInUse, precise: true)
+  return tracker
 }
 
 func makeTestLocation(

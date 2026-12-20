@@ -11,6 +11,30 @@ struct SectionTitle: View {
   }
 }
 
+struct DistanceReadout: View {
+  let meters: Double
+  var font: Font = .system(.largeTitle, design: .rounded, weight: .bold)
+
+  var body: some View {
+    let value = MetricFormatter.distance(meters)
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      Text(value)
+        .font(font)
+        .monospacedDigit()
+        .foregroundStyle(TokyoTheme.primaryText)
+      Text(MetricFormatter.unit.uppercased())
+        .font(.caption.weight(.bold))
+        .tracking(1.4)
+        .foregroundStyle(TokyoTheme.secondaryText)
+    }
+    .lineLimit(1)
+    .minimumScaleFactor(0.5)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Distance")
+    .accessibilityValue("\(value) \(MetricFormatter.spokenUnit)")
+  }
+}
+
 struct MetricCell: View {
   let label: String
   let value: String
@@ -58,7 +82,7 @@ struct WorkoutRouteMap: View {
   }
 
   var body: some View {
-    if route.count > 1 {
+    if route.hasRouteLeg {
       Map(position: .constant(camera), interactionModes: []) {
         RouteTrailStyle.trail(route)
 
@@ -122,20 +146,7 @@ struct WorkoutMetricsCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       SectionTitle(title: "Summary")
-      HStack(alignment: .firstTextBaseline, spacing: 6) {
-        Text(MetricFormatter.distance(distance))
-          .font(.system(.largeTitle, design: .rounded, weight: .bold))
-          .monospacedDigit()
-          .foregroundStyle(TokyoTheme.primaryText)
-        Text(MetricFormatter.unit.uppercased())
-          .font(.caption.weight(.bold))
-          .tracking(1.4)
-          .foregroundStyle(TokyoTheme.secondaryText)
-      }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel("Distance")
-      .accessibilityValue(
-        "\(MetricFormatter.distance(distance)) \(MetricFormatter.spokenUnit)")
+      DistanceReadout(meters: distance)
 
       Rectangle()
         .fill(TokyoTheme.raised)

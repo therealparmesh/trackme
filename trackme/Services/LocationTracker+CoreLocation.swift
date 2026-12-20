@@ -2,8 +2,6 @@ import CoreLocation
 
 @MainActor
 protocol LocationManagerClient: AnyObject {
-  var authorizationStatus: CLAuthorizationStatus { get }
-  var accuracyAuthorization: CLAccuracyAuthorization { get }
   var delegate: CLLocationManagerDelegate? { get set }
   var activityType: CLActivityType { get set }
   var desiredAccuracy: CLLocationAccuracy { get set }
@@ -84,8 +82,10 @@ extension LocationTracker {
       if usable { lastUsableLocationUpdateAt = location.timestamp }
       updateLiveSignal(from: location, usable: usable, receivedAt: receivedAt)
     }
-    refreshSignalTimeout(now: receivedAt)
-    if previousUpdate != lastLocationUpdateAt { saveActiveDraft(checkpoint: true) }
+    refreshTracking(at: receivedAt)
+    if state == .tracking, previousUpdate != lastLocationUpdateAt {
+      saveActiveDraft(checkpoint: true)
+    }
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -112,9 +112,15 @@ extension LocationTracker {
     manager.startUpdatingLocation()
   }
 
-  func refreshSignalTimeout(now date: Date? = nil) {
+  func refreshTracking(at date: Date) {
     guard state == .tracking else { return }
-    if signalHasTimedOut(at: date ?? now()) {
+    if recordingDate(date).timeIntervalSince(date) > GPSPointFilter.futureTimestampTolerance {
+      recoveryMessage = Self.clockMessage
+      pause(at: date)
+      return
+    }
+    updateElapsed(at: date)
+    if signalHasTimedOut(at: date) {
       gpsStatus = .lost
     }
   }
@@ -137,26 +143,22 @@ extension LocationTracker {
   }
 
   private func record(_ fix: CLLocation) -> Bool {
-    guard GPSPointFilter.hasTrackingAccuracy(fix) else { return false }
+    guard fix.horizontalAccuracy <= GPSPointFilter.maximumTrackingAccuracy else { return false }
     guard let anchor = lastAcceptedLocation else {
       append(fix)
       return true
     }
     let meters = fix.distance(from: anchor)
-    let reference = lastUsableLocation ?? anchor
-    if meters < GPSPointFilter.samplingDistance(for: fix) {
-      // Sub-sampling movement adds no distance; refresh usable position only if speed is plausible.
-      if GPSPointFilter.isPlausible(fix, from: reference) {
-        lastUsableLocation = fix
-      }
-      return true
+    let belowThreshold = meters < GPSPointFilter.samplingDistance(for: fix)
+    guard GPSPointFilter.isPlausible(fix, from: speedReference ?? anchor) else {
+      // Small, fast jitter keeps the signal alive but cannot advance the speed reference.
+      return belowThreshold
     }
-    guard GPSPointFilter.isPlausible(fix, from: reference),
-      GPSPointFilter.isPlausible(fix, from: anchor)
-    else {
-      return false
+    if belowThreshold {
+      speedReference = fix
+    } else {
+      append(fix, leg: meters)
     }
-    append(fix, leg: meters)
     return true
   }
 
@@ -165,7 +167,7 @@ extension LocationTracker {
       return
     }
     if usable { errorMessage = nil }
-    if usable && GPSPointFilter.hasReadyAccuracy(location) {
+    if usable && location.horizontalAccuracy <= GPSPointFilter.maximumReadyAccuracy {
       lastReadyLocation = location
       gpsStatus = .ready
     } else if gpsStatus != .lost || usable {

@@ -24,7 +24,7 @@ extension WorkoutRecord {
 protocol HealthStoreClient: AnyObject {
   var isHealthDataAvailable: Bool { get }
 
-  func authorizationStatus(for type: HKSampleType) -> HKAuthorizationStatus
+  func authorizationStatus(for type: HKSampleType) async -> HKAuthorizationStatus
   func requestAuthorization(toShare types: Set<HKSampleType>) async throws
   func save(_ snapshot: WorkoutSnapshot) async throws -> UUID
   func deleteWorkout(_ reference: HealthWorkoutReference) async throws
@@ -41,7 +41,9 @@ final class LiveHealthStoreClient: HealthStoreClient {
     HKHealthStore.isHealthDataAvailable()
   }
 
-  func authorizationStatus(for type: HKSampleType) -> HKAuthorizationStatus {
+  // HealthKit can wait for a reply from the Health daemon, even at app launch.
+  @concurrent
+  func authorizationStatus(for type: HKSampleType) async -> HKAuthorizationStatus {
     store.authorizationStatus(for: type)
   }
 
@@ -50,9 +52,6 @@ final class LiveHealthStoreClient: HealthStoreClient {
   }
 
   func save(_ snapshot: WorkoutSnapshot) async throws -> UUID {
-    guard snapshot.endDate >= snapshot.startDate else {
-      throw HealthSyncError.invalidWorkout
-    }
     let identifier = snapshot.id.uuidString
     let segments = Self.routeSegments(for: snapshot)
     let workout: HKWorkout
@@ -258,7 +257,6 @@ final class LiveHealthStoreClient: HealthStoreClient {
 }
 
 enum HealthSyncError: Error {
-  case invalidWorkout
   case workoutCreationFailed
   case deleteFailed
 }
@@ -268,7 +266,8 @@ enum HealthSyncError: Error {
 final class HealthKitService {
   @ObservationIgnored private let client: HealthStoreClient
 
-  private(set) var isConnected = false
+  private(set) var writeAccess: Bool?
+  var isConnected: Bool { writeAccess == true }
   private(set) var isWorking = false
   private(set) var authorizationMessage: String?
   private(set) var busyWorkoutIDs: Set<UUID> = []
@@ -283,17 +282,21 @@ final class HealthKitService {
 
   init(client: HealthStoreClient) {
     self.client = client
-    refreshAuthorizationStatus()
   }
 
-  func refreshAuthorizationStatus() {
-    let wasConnected = isConnected
-    isConnected =
-      isAvailable
-      && shareTypes.allSatisfy { client.authorizationStatus(for: $0) == .sharingAuthorized }
-    if isConnected != wasConnected {
-      authorizationMessage = nil
+  func refreshAuthorizationStatus() async {
+    let connected = await hasWriteAccess()
+    guard !Task.isCancelled, connected != writeAccess else { return }
+    writeAccess = connected
+    authorizationMessage = nil
+  }
+
+  private func hasWriteAccess() async -> Bool {
+    guard isAvailable else { return false }
+    for type in shareTypes {
+      guard await client.authorizationStatus(for: type) == .sharingAuthorized else { return false }
     }
+    return true
   }
 
   func requestAccess() async {
@@ -309,10 +312,8 @@ final class HealthKitService {
 
     do {
       try await client.requestAuthorization(toShare: shareTypes)
-      refreshAuthorizationStatus()
-      if isConnected {
-        authorizationMessage = nil
-      } else {
+      await refreshAuthorizationStatus()
+      if !isConnected {
         authorizationMessage =
           "Allow workouts, routes and distance in Health settings to sync new workouts."
       }
@@ -324,7 +325,6 @@ final class HealthKitService {
   @discardableResult
   func sync(_ record: WorkoutRecord, in context: ModelContext) -> Task<Void, Never>? {
     let key = record.id
-    refreshAuthorizationStatus()
     guard isConnected, record.needsHealthSync == true,
       busyWorkoutIDs.insert(key).inserted
     else { return nil }
@@ -345,7 +345,6 @@ final class HealthKitService {
 
   @discardableResult
   func syncPending(in context: ModelContext) -> [Task<Void, Never>] {
-    refreshAuthorizationStatus()
     guard isConnected else { return [] }
     let descriptor = FetchDescriptor<WorkoutRecord>(
       predicate: #Predicate { $0.needsHealthSync == true }
@@ -360,7 +359,7 @@ final class HealthKitService {
       return false
     }
     defer { busyWorkoutIDs.remove(key) }
-    refreshAuthorizationStatus()
+    await refreshAuthorizationStatus()
     guard isConnected else { return false }
 
     do {

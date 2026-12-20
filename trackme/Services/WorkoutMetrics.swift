@@ -3,11 +3,11 @@ import CoreLocation
 enum GPSPointFilter {
   static let maximumReadyAccuracy: CLLocationAccuracy = 25
   static let maximumTrackingAccuracy: CLLocationAccuracy = 50
-  static let minimumSampleDistance: CLLocationDistance = 5
-  static let maximumSampleDistance: CLLocationDistance = 10
-  static let maximumSpeed: CLLocationSpeed = 10
-  static let signalTimeout: TimeInterval = 20
-  static let readyFixLifetime: TimeInterval = 5
+  private static let minimumSampleDistance: CLLocationDistance = 5
+  private static let maximumSampleDistance: CLLocationDistance = 10
+  private static let maximumSpeed: CLLocationSpeed = 10
+  private static let signalTimeout: TimeInterval = 20
+  private static let readyFixLifetime: TimeInterval = 5
   static let futureTimestampTolerance: TimeInterval = 5
 
   static func isValid(_ location: CLLocation, now: Date) -> Bool {
@@ -16,29 +16,16 @@ enum GPSPointFilter {
       && location.timestamp <= now.addingTimeInterval(futureTimestampTolerance)
   }
 
-  static func hasReadyAccuracy(_ location: CLLocation) -> Bool {
-    CLLocationCoordinate2DIsValid(location.coordinate)
-      && location.horizontalAccuracy >= 0
-      && location.horizontalAccuracy <= maximumReadyAccuracy
-  }
-
-  static func hasTrackingAccuracy(_ location: CLLocation) -> Bool {
-    CLLocationCoordinate2DIsValid(location.coordinate)
-      && location.horizontalAccuracy >= 0
-      && location.horizontalAccuracy <= maximumTrackingAccuracy
-  }
-
   static func readyExpiration(for location: CLLocation) -> Date {
     location.timestamp.addingTimeInterval(readyFixLifetime)
   }
 
-  static func isReadyFix(_ location: CLLocation, now: Date = .now) -> Bool {
+  static func isReadyFix(_ location: CLLocation, now: Date) -> Bool {
     isValid(location, now: now)
-      && hasReadyAccuracy(location)
+      && location.horizontalAccuracy <= maximumReadyAccuracy
       && now < readyExpiration(for: location)
   }
 
-  // Standard speed sanity check against a previous fix.
   static func isPlausible(_ location: CLLocation, from previous: CLLocation) -> Bool {
     let seconds = location.timestamp.timeIntervalSince(previous.timestamp)
     guard seconds > 0 else { return false }
@@ -49,7 +36,7 @@ enum GPSPointFilter {
     min(maximumSampleDistance, max(minimumSampleDistance, location.horizontalAccuracy))
   }
 
-  static func signalTimedOut(since lastUpdate: Date?, now: Date = .now) -> Bool {
+  static func signalTimedOut(since lastUpdate: Date?, now: Date) -> Bool {
     guard let lastUpdate else { return true }
     return now.timeIntervalSince(lastUpdate) > signalTimeout
   }
@@ -85,7 +72,7 @@ enum ElevationGainCalculator {
     }
   }
 
-  // Standard hysteresis accumulator: ignore vertical noise smaller than minimumClimb.
+  // Keep the reference fixed through small fluctuations so gradual climbs still count.
   private static func gain(from altitudes: [CLLocationDistance]) -> CLLocationDistance {
     guard var reference = altitudes.first else { return 0 }
     var total = 0.0

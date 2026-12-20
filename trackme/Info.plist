@@ -21,7 +21,7 @@
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>trackme finds your position on Track and records your route, distance, pace and elevation during workouts.</string>
     <key>NSHealthUpdateUsageDescription</key>
-    <string>trackme saves your completed workouts, distance, and routes to Apple Health.</string>
+    <string>trackme saves your workouts, distance, routes and available elevation gain to Apple Health.</string>
     <key>NSHealthShareUsageDescription</key>
     <string>trackme looks up its own workouts, distances and routes to retry sync and remove linked workouts.</string>
     <key>ITSAppUsesNonExemptEncryption</key>

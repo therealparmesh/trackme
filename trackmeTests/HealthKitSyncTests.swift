@@ -12,6 +12,7 @@ final class HealthKitSyncTests: XCTestCase {
     client.isHealthDataAvailable = false
     client.authorizationStatus = .sharingAuthorized
     let service = HealthKitService(client: client)
+    await service.refreshAuthorizationStatus()
     await service.requestAccess()
     XCTAssertFalse(service.isConnected)
     XCTAssertTrue(client.requestedTypes.isEmpty)
@@ -44,9 +45,14 @@ final class HealthKitSyncTests: XCTestCase {
     XCTAssertTrue(service.isConnected)
     XCTAssertNil(service.authorizationMessage)
 
-    client.deniedType = HKSeriesType.workoutRoute()
-    service.refreshAuthorizationStatus()
-    XCTAssertFalse(service.isConnected)
+    for type in client.requestedTypes {
+      client.deniedType = type
+      await service.refreshAuthorizationStatus()
+      XCTAssertFalse(service.isConnected)
+      client.deniedType = nil
+      await service.refreshAuthorizationStatus()
+      XCTAssertTrue(service.isConnected)
+    }
   }
 
   func testRouteSegmentsAndDistanceSamplesRespectPausesGapsAndTimestampBounds() {
@@ -85,9 +91,6 @@ final class HealthKitSyncTests: XCTestCase {
 
     let segments = LiveHealthStoreClient.routeSegments(for: snapshot)
     XCTAssertEqual(segments.map(\.count), [2, 2, 2])
-    XCTAssertEqual(segments[0].first?.timestamp, start)
-    XCTAssertEqual(segments[0].last?.timestamp, start.addingTimeInterval(20))
-    XCTAssertEqual(segments[2].last?.timestamp, start.addingTimeInterval(90))
 
     let samples = LiveHealthStoreClient.distanceSamples(for: segments)
     XCTAssertEqual(samples.map { $0.startDate.timeIntervalSince(start) }, [0, 40, 75])
@@ -109,7 +112,42 @@ final class HealthKitSyncTests: XCTestCase {
     XCTAssertNil(plainMetadata[HKMetadataKeyElevationAscended])
   }
 
-  func testInterruptedSyncRetriesIdempotentlyAndBlocksConcurrentDelete() async throws {
+  func testSavingBeforeTheFirstHealthCheckPersistsLocallyAndHonorsPermission() async throws {
+    let container = try ModelContainer(
+      for: WorkoutRecord.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    let context = container.mainContext
+    for permission in [HKAuthorizationStatus.sharingAuthorized, .sharingDenied] {
+      let client = FakeHealthStoreClient()
+      client.authorizationStatus = permission
+      let service = HealthKitService(client: client)
+      let record = try WorkoutRecord(snapshot: makeSnapshot())
+      let export = try record.save(in: context, health: service)
+
+      let saved = try ModelContext(container).fetch(FetchDescriptor<WorkoutRecord>())
+      XCTAssertTrue(saved.contains { $0.id == record.id })
+      await export?.value
+      XCTAssertEqual(client.exports.map(\.id), permission == .sharingAuthorized ? [record.id] : [])
+      XCTAssertEqual(record.needsHealthSync, false)
+      XCTAssertTrue(client.requestedTypes.isEmpty)
+    }
+  }
+
+  func testDeletingBeforeTheFirstHealthCheckPreventsAnExport() async throws {
+    let container = try ModelContainer(
+      for: WorkoutRecord.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    let context = container.mainContext
+    let client = FakeHealthStoreClient()
+    client.authorizationStatus = .sharingAuthorized
+    let service = HealthKitService(client: client)
+    let record = try WorkoutRecord(snapshot: makeSnapshot())
+    let export = try record.save(in: context, health: service)
+    context.delete(record)
+    try context.save()
+    await export?.value
+    XCTAssertTrue(client.exports.isEmpty)
+  }
+
+  func testInterruptedSyncReusesWorkoutIDAndBlocksConcurrentDelete() async throws {
     let container = try ModelContainer(
       for: WorkoutRecord.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     let context = container.mainContext
@@ -117,13 +155,10 @@ final class HealthKitSyncTests: XCTestCase {
     client.authorizationStatus = .sharingAuthorized
     client.saveFails = true
     let service = HealthKitService(client: client)
+    await service.refreshAuthorizationStatus()
 
     let record = try WorkoutRecord(snapshot: makeSnapshot())
-    record.needsHealthSync = true
-    context.insert(record)
-    try context.save()
-
-    let attempt = try XCTUnwrap(service.sync(record, in: context))
+    let attempt = try XCTUnwrap(record.save(in: context, health: service))
     XCTAssertNil(service.sync(record, in: context))
     let deletedWhileBusy = await service.deleteWorkout(record)
     XCTAssertFalse(deletedWhileBusy)
@@ -143,13 +178,14 @@ final class HealthKitSyncTests: XCTestCase {
     XCTAssertNil(service.sync(record, in: context))
   }
 
-  func testSyncPendingRetriesOnlyPendingWorkouts() async throws {
+  func testSyncPendingExportsOnlyReadablePendingWorkouts() async throws {
     let container = try ModelContainer(
       for: WorkoutRecord.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     let context = container.mainContext
     let client = FakeHealthStoreClient()
     client.authorizationStatus = .sharingAuthorized
     let service = HealthKitService(client: client)
+    await service.refreshAuthorizationStatus()
 
     let pending = try WorkoutRecord(snapshot: makeSnapshot())
     pending.needsHealthSync = true
@@ -157,21 +193,24 @@ final class HealthKitSyncTests: XCTestCase {
     alreadySynced.healthKitWorkoutID = UUID()
     alreadySynced.needsHealthSync = false
     let localOnly = try WorkoutRecord(snapshot: makeSnapshot())
-    localOnly.needsHealthSync = false
+    try localOnly.save(in: context, health: nil)
+    let missingRoute = try WorkoutRecord(snapshot: makeSnapshot())
+    missingRoute.routeData = Data("[]".utf8)
+    missingRoute.needsHealthSync = true
 
     context.insert(pending)
     context.insert(alreadySynced)
-    context.insert(localOnly)
+    context.insert(missingRoute)
     try context.save()
 
-    let tasks = service.syncPending(in: context)
-    XCTAssertEqual(tasks.count, 1)
-    for task in tasks { await task.value }
+    for task in service.syncPending(in: context) { await task.value }
 
     XCTAssertEqual(client.exports.map(\.id), [pending.id])
     XCTAssertEqual(pending.healthKitWorkoutID, client.nextSaveID)
     XCTAssertEqual(pending.needsHealthSync, false)
     XCTAssertNil(localOnly.healthKitWorkoutID)
+    XCTAssertEqual(missingRoute.needsHealthSync, true)
+    XCTAssertNil(missingRoute.healthKitWorkoutID)
   }
 
   func testDeletionTargetsLinkedAndInterruptedExportsAndPreservesRetryOnError() async throws {

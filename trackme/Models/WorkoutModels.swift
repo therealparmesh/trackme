@@ -76,6 +76,10 @@ struct RoutePoint: Codable {
 }
 
 extension Array where Element == RoutePoint {
+  var hasRouteLeg: Bool {
+    dropFirst().contains { !$0.startsNewSegment }
+  }
+
   func validateCoordinates() throws {
     guard allSatisfy({ CLLocationCoordinate2DIsValid($0.coordinate) }) else {
       throw CocoaError(.fileReadCorruptFile)
@@ -117,6 +121,7 @@ struct ActiveWorkoutDraft: Codable {
   let lastReadyLocation: RoutePoint?
   let lastRawLocationUpdateAt: Date?
   var lastUsableLocationUpdateAt: Date?
+  var speedReference: RoutePoint?
   var sessionID: UUID?
   var checkpointDate: Date?
 
@@ -130,6 +135,7 @@ struct ActiveWorkoutDraft: Codable {
 
   func validate() throws {
     try route.validateCoordinates()
+    try [lastReadyLocation, speedReference].compactMap { $0 }.validateCoordinates()
     guard (state == .paused) == (pausedAt != nil),
       distance >= 0, elapsed >= 0, pausedDuration >= 0
     else {
@@ -186,6 +192,25 @@ final class WorkoutRecord {
     routeData = try JSONEncoder().encode(snapshot.route)
   }
 
+  @MainActor
+  @discardableResult
+  func save(in context: ModelContext, health: HealthKitService?) throws -> Task<Void, Never>? {
+    needsHealthSync = health?.isConnected ?? false
+    context.insert(self)
+    try context.save()
+    guard let health else { return nil }
+    if health.writeAccess != nil { return health.sync(self, in: context) }
+
+    // A recovered workout can be saved before the first HealthKit check finishes.
+    return Task {
+      await health.refreshAuthorizationStatus()
+      guard health.isConnected, modelContext === context else { return }
+      needsHealthSync = true
+      guard (try? context.save()) != nil else { return }
+      await health.sync(self, in: context)?.value
+    }
+  }
+
   var activity: ActivityKind {
     ActivityKind(rawValue: activityRawValue) ?? .walk
   }
@@ -201,11 +226,14 @@ final class WorkoutRecord {
   }
 
   func snapshot() throws -> WorkoutSnapshot {
-    guard let endDate, let pauseData else { throw CocoaError(.fileReadCorruptFile) }
+    let points = try decodedRoute()
+    guard let endDate, endDate >= startDate, let pauseData, points.hasRouteLeg else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
     return WorkoutSnapshot(
       id: id, activity: activity, startDate: startDate, endDate: endDate,
       duration: duration, distance: distance, elevationGain: elevationGain,
-      route: try decodedRoute(),
+      route: points,
       pauses: try JSONDecoder().decode([WorkoutPause].self, from: pauseData)
     )
   }

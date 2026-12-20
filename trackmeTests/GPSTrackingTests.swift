@@ -12,30 +12,23 @@ final class GPSTrackingTests: XCTestCase {
       coordinate: CLLocationCoordinate2D(latitude: 100, longitude: -87),
       altitude: 0, horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: start)
     XCTAssertFalse(GPSPointFilter.isReadyFix(invalid, now: start))
-    XCTAssertFalse(GPSPointFilter.hasTrackingAccuracy(invalid))
+    XCTAssertTrue(
+      GPSPointFilter.isReadyFix(makeTestLocation(accuracy: 25, timestamp: start), now: start))
+    XCTAssertFalse(
+      GPSPointFilter.isReadyFix(makeTestLocation(accuracy: 25.1, timestamp: start), now: start))
 
-    let readyBorder = makeTestLocation(accuracy: 25, timestamp: start)
-    let moderate = makeTestLocation(accuracy: 25.1, timestamp: start)
-    let trackingBorder = makeTestLocation(accuracy: 50, timestamp: start)
-    let poor = makeTestLocation(accuracy: 50.1, timestamp: start)
-    XCTAssertTrue(GPSPointFilter.isReadyFix(readyBorder, now: start))
-    XCTAssertFalse(GPSPointFilter.isReadyFix(moderate, now: start))
-    XCTAssertTrue(GPSPointFilter.hasTrackingAccuracy(moderate))
-    XCTAssertTrue(GPSPointFilter.hasTrackingAccuracy(trackingBorder))
-    XCTAssertFalse(GPSPointFilter.hasTrackingAccuracy(poor))
-  }
-
-  func testFirstAnchorRejectsCachedAndInaccurateFixes() {
     let tracker = trackingTracker()
     let fixes = [
-      makeTestLocation(latitude: 41, accuracy: 5, timestamp: start.addingTimeInterval(-1)),
-      makeTestLocation(latitude: 41.1, accuracy: 50.1, timestamp: start),
-      makeTestLocation(latitude: 41.2, accuracy: 50, timestamp: start.addingTimeInterval(1)),
-      makeTestLocation(latitude: 41.3, accuracy: 51, timestamp: start.addingTimeInterval(15))
+      makeTestLocation(timestamp: start.addingTimeInterval(-1)),
+      invalid,
+      makeTestLocation(accuracy: -1, timestamp: start.addingTimeInterval(1)),
+      makeTestLocation(accuracy: 50.1, timestamp: start.addingTimeInterval(2)),
+      makeTestLocation(latitude: 41.2, accuracy: 50, timestamp: start.addingTimeInterval(3))
     ]
-    tracker.processLocationUpdates(fixes, receivedAt: start.addingTimeInterval(15))
+    tracker.processLocationUpdates(fixes, receivedAt: start.addingTimeInterval(3))
     XCTAssertEqual(tracker.route.map(\.latitude), [41.2])
     XCTAssertEqual(tracker.distance, 0)
+    XCTAssertEqual(tracker.gpsStatus, .weak)
   }
 
   func testSamplingIgnoresReportedSpeed() {
@@ -137,12 +130,11 @@ final class GPSTrackingTests: XCTestCase {
 
   func testInitialAccuracyRefinementRecoversWithoutLockout() {
     let tracker = trackingTracker()
-    // Initial 40 m anchor is 25 m off true position; GPS refines to true 5 m position at 1 Hz.
+    // A segment after a signal gap can start with a 40 m accuracy radius.
     send(tracker, latitude: 41, seconds: 0, accuracy: 40)
-    for second in 1...4 {
+    for second in 1...3 {
       send(tracker, latitude: 41 + 25.0 / 111_111, seconds: Double(second), accuracy: 5)
     }
-    // Must recover within 3 seconds instead of locking out for the full 20-second timeout.
     XCTAssertEqual(tracker.route.routeSegments.count, 1)
     XCTAssertEqual(tracker.route.count, 2)
     XCTAssertEqual(tracker.gpsStatus, .ready)
@@ -151,22 +143,23 @@ final class GPSTrackingTests: XCTestCase {
 
   func testStartingWhileAlreadyMovingAcceptsFirstLeg() {
     let clock = TestClock(start)
-    let manager = SignalTestLocationManager()
-    manager.authorizationStatus = .authorizedWhenInUse
-    let tracker = LocationTracker(
-      manager: manager, activeDraftStore: InMemoryActiveWorkoutDraftStore(), now: clock.now)
-    defer { tracker.discard() }
+    let store = InMemoryActiveWorkoutDraftStore()
+    let tracker = makeTracker(store: store, clock: clock)
 
     // Idle fix measured 4 s before tapping Start; user moved 15 m over those 5 s total.
     let idleFix = makeTestLocation(latitude: 41, timestamp: start.addingTimeInterval(-4))
     tracker.processLocationUpdates([idleFix], receivedAt: start)
     tracker.start()
 
-    let next = makeTestLocation(
-      latitude: 41 + 15.0 / 111_111, timestamp: start.addingTimeInterval(1))
-    tracker.processLocationUpdates([next], receivedAt: next.timestamp)
-    XCTAssertEqual(tracker.route.count, 2)
-    XCTAssertEqual(tracker.distance, 15, accuracy: 0.2)
+    let restored = makeTracker(store: store, clock: clock)
+    XCTAssertTrue(restored.restoreActiveWorkoutIfAvailable())
+    clock.advance(by: 1)
+    let next = makeTestLocation(latitude: 41 + 15.0 / 111_111, timestamp: clock.current)
+    for recording in [tracker, restored] {
+      recording.processLocationUpdates([next])
+      XCTAssertEqual(recording.route.first?.timestamp, start)
+      XCTAssertEqual(recording.distance, 15, accuracy: 0.2)
+    }
   }
 
   func testStationaryJitterAndBriefTeleportSpikesAddNoDistance() {
@@ -197,7 +190,7 @@ final class GPSTrackingTests: XCTestCase {
     for seconds in stride(from: 6, through: 61, by: 5) {
       send(stationary, latitude: 41.000_01, seconds: Double(seconds), accuracy: 45)
     }
-    stationary.refreshSignalTimeout(now: start.addingTimeInterval(65))
+    stationary.refreshTracking(at: start.addingTimeInterval(65))
     XCTAssertNotEqual(stationary.gpsStatus, .lost)
     XCTAssertEqual(stationary.distance, 0)
     XCTAssertEqual(stationary.route.count, 1)
@@ -214,11 +207,7 @@ final class GPSTrackingTests: XCTestCase {
   }
 
   private func trackingTracker() -> LocationTracker {
-    let tracker = LocationTracker(
-      manager: SignalTestLocationManager(),
-      activeDraftStore: InMemoryActiveWorkoutDraftStore(),
-      now: { self.start }
-    )
+    let tracker = makeTracker(clock: TestClock(start))
     tracker.state = .tracking
     tracker.startDate = start
     return tracker
@@ -239,7 +228,7 @@ extension GPSTrackingTests {
     send(silent, latitude: 41, seconds: 1)
     send(silent, latitude: 41.000_1, seconds: 11)
     let before = silent.distance
-    silent.refreshSignalTimeout(now: start.addingTimeInterval(35))
+    silent.refreshTracking(at: start.addingTimeInterval(35))
     XCTAssertEqual(silent.gpsStatus, .lost)
     send(silent, latitude: 41.01, seconds: 40)
     XCTAssertEqual(silent.distance, before, accuracy: 0.001)
@@ -283,7 +272,7 @@ extension GPSTrackingTests {
         latitude: 41 + Double(index) * 0.000_1,
         timestamp: start.addingTimeInterval(Double(index * 10 + 1)))
     }
-    continuous.refreshSignalTimeout(now: start.addingTimeInterval(61))
+    continuous.refreshTracking(at: start.addingTimeInterval(61))
     XCTAssertEqual(continuous.gpsStatus, .lost)
     continuous.processLocationUpdates(batch, receivedAt: start.addingTimeInterval(61))
     XCTAssertEqual(continuous.route.count, 7)

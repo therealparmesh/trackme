@@ -3,11 +3,12 @@ import Foundation
 protocol ActiveWorkoutDraftStoring {
   func load() throws -> ActiveWorkoutDraft?
   func save(_ draft: ActiveWorkoutDraft) throws
-  func checkpoint(_ draft: ActiveWorkoutDraft, completion: @escaping @MainActor (Bool) -> Void)
+  func checkpoint(
+    _ draft: ActiveWorkoutDraft, completion: @escaping @MainActor @Sendable (Bool) -> Void)
   func clear() throws
 }
 
-final class FileActiveWorkoutDraftStore: ActiveWorkoutDraftStoring {
+final class FileActiveWorkoutDraftStore: ActiveWorkoutDraftStoring, Sendable {
   private let queue = DispatchQueue(label: "trackme.draft", qos: .utility)
   private let fileURL: URL
 
@@ -35,7 +36,9 @@ final class FileActiveWorkoutDraftStore: ActiveWorkoutDraftStoring {
     try queue.sync { try write(draft) }
   }
 
-  func checkpoint(_ draft: ActiveWorkoutDraft, completion: @escaping @MainActor (Bool) -> Void) {
+  func checkpoint(
+    _ draft: ActiveWorkoutDraft, completion: @escaping @MainActor @Sendable (Bool) -> Void
+  ) {
     queue.async {
       let saved = (try? self.write(draft)) != nil
       Task { @MainActor in completion(saved) }

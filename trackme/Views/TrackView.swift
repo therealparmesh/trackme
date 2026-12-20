@@ -1,11 +1,9 @@
-import MapKit
 import SwiftData
 import SwiftUI
 import UIKit
 
 struct TrackView: View {
   @Environment(\.dynamicTypeSize) private var typeSize
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ScaledMetric(relativeTo: .largeTitle) private var distanceSize = 58
   @State private var reviewing = false
   @Environment(\.openURL) private var openURL
@@ -16,9 +14,6 @@ struct TrackView: View {
   @AppStorage(AppPreferenceKey.hapticControls) private var hapticControls = true
   let retryRecovery: () -> Void
   let onWorkoutSaved: () -> Void
-  @State private var camera: MapCameraPosition = .userLocation(
-    followsHeading: false, fallback: .automatic)
-  @State private var mapFollowsUser = true
   @State private var trackAlert: TrackAlert?
 
   var body: some View {
@@ -33,7 +28,7 @@ struct TrackView: View {
       } else if typeSize.isAccessibilitySize {
         ScrollView {
           VStack(spacing: 0) {
-            LiveRouteMap(camera: $camera, tracker: tracker, recenter: recenterMap)
+            LiveRouteMap(tracker: tracker)
               .frame(height: 280)
             trackingPanel
           }
@@ -41,7 +36,7 @@ struct TrackView: View {
         .scrollBounceBehavior(.basedOnSize)
       } else {
         VStack(spacing: 0) {
-          LiveRouteMap(camera: $camera, tracker: tracker, recenter: recenterMap)
+          LiveRouteMap(tracker: tracker)
             .frame(minHeight: 240, maxHeight: .infinity)
           trackingPanel
         }
@@ -66,27 +61,16 @@ struct TrackView: View {
           ? "Recording is paused while you review."
           : "Record at least 20 meters to save this workout.")
     }
-    .onChange(of: tracker.lastReadyLocation?.timestamp) {
-      if tracker.state == .idle { followMapIfNeeded() }
-    }
-    .onChange(of: tracker.route.count) {
-      followMapIfNeeded()
-    }
-    .onChange(of: tracker.state) { oldState, state in
-      guard oldState != .tracking, state == .tracking else { return }
-      recenterMap()
-    }
-    .onChange(of: camera.positionedByUser) {
-      if camera.positionedByUser {
-        mapFollowsUser = false
-      }
-    }
+  }
+
+  private var statusMessage: String? {
+    tracker.storageWarning ?? tracker.recoveryMessage ?? tracker.errorMessage
   }
 
   private var permissionPanel: some View {
     VStack(alignment: .leading, spacing: 20) {
       Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill")
-        .font(.title.weight(.semibold))
+        .font(.system(size: 28, weight: .semibold))
         .foregroundStyle(TokyoTheme.cyan)
         .frame(width: 60, height: 60)
         .tokyoCard()
@@ -96,7 +80,7 @@ struct TrackView: View {
           .font(.largeTitle.bold())
           .foregroundStyle(TokyoTheme.primaryText)
         Text(
-          tracker.errorMessage ?? "Use precise location to map your route and measure your pace."
+          statusMessage ?? "Use precise location to map your route and measure your pace."
         )
         .foregroundStyle(TokyoTheme.secondaryText)
         .fixedSize(horizontal: false, vertical: true)
@@ -108,7 +92,7 @@ struct TrackView: View {
 
   private var trackingPanel: some View {
     VStack(spacing: 18) {
-      if let message = tracker.storageWarning ?? tracker.recoveryMessage ?? tracker.errorMessage {
+      if let message = statusMessage {
         Text(message)
           .font(.subheadline)
           .foregroundStyle(TokyoTheme.amber)
@@ -118,23 +102,11 @@ struct TrackView: View {
       if tracker.state == .idle { activityPicker }
 
       VStack(spacing: 16) {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(MetricFormatter.distance(tracker.distance))
-            .font(.system(size: distanceSize, weight: .bold, design: .rounded))
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .foregroundStyle(TokyoTheme.primaryText)
-          Text(MetricFormatter.unit.uppercased())
-            .font(.caption.weight(.bold))
-            .tracking(1.4)
-            .foregroundStyle(TokyoTheme.secondaryText)
-          Spacer()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Distance")
-        .accessibilityValue(
-          "\(MetricFormatter.distance(tracker.distance)) \(MetricFormatter.spokenUnit)")
+        DistanceReadout(
+          meters: tracker.distance,
+          font: .system(size: distanceSize, weight: .bold, design: .rounded)
+        )
+        .frame(maxWidth: .infinity, alignment: .leading)
 
         Rectangle()
           .fill(TokyoTheme.raised)
@@ -182,9 +154,7 @@ struct TrackView: View {
         Button(action: retryRecovery) {
           Label("Retry workout recovery", systemImage: "arrow.clockwise")
             .font(.headline)
-            .foregroundStyle(TokyoTheme.background)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(TokyoTheme.cyan, in: Capsule())
+            .labelStyle(WorkoutControlStyle(fill: TokyoTheme.cyan))
         }
       } else {
         StartWorkoutButton(
@@ -196,17 +166,14 @@ struct TrackView: View {
         ? AnyLayout(VStackLayout(spacing: 8))
         : AnyLayout(HStackLayout(spacing: 10))
       layout {
-        Button(action: tracker.requiresLocationSettings ? openLocationSettings : togglePause) {
+        Button(action: togglePause) {
           Label(
             pauseTitle,
             systemImage: tracker.canRecordLocation ? pauseIcon : "location.fill"
           )
           .font(.subheadline.weight(.semibold))
-          .frame(maxWidth: .infinity)
-          .frame(minHeight: 56)
-          .background(TokyoTheme.raised)
-          .foregroundStyle(TokyoTheme.primaryText)
-          .clipShape(Capsule())
+          .labelStyle(
+            WorkoutControlStyle(fill: TokyoTheme.raised, foreground: TokyoTheme.primaryText))
         }
         .disabled(tracker.isRequestingAuthorization)
 
@@ -216,11 +183,7 @@ struct TrackView: View {
         } label: {
           Label("Finish", systemImage: "stop.fill")
             .font(.subheadline.weight(.bold))
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 56)
-            .background(TokyoTheme.magenta)
-            .foregroundStyle(TokyoTheme.background)
-            .clipShape(Capsule())
+            .labelStyle(WorkoutControlStyle(fill: TokyoTheme.magenta))
         }
         .accessibilityLabel("Finish workout")
       }
@@ -229,28 +192,16 @@ struct TrackView: View {
 }
 
 extension TrackView {
-  private func recenterMap() {
-    mapFollowsUser = true
-    moveMapToCurrentFocus()
-  }
-
-  private func followMapIfNeeded() {
-    guard mapFollowsUser else { return }
-    moveMapToCurrentFocus()
-  }
-
-  private func moveMapToCurrentFocus() {
-    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-      camera = RouteMapCamera.position(focusing: tracker.mapFocusLocation)
-    }
-  }
-
   private func startWorkout() {
     impact(.medium)
     tracker.start()
   }
 
   private func togglePause() {
+    if tracker.requiresLocationSettings {
+      openLocationSettings()
+      return
+    }
     impact(.light)
     if tracker.state == .tracking {
       tracker.pause()
@@ -261,20 +212,14 @@ extension TrackView {
 
   private func saveWorkout() {
     impact(.rigid)
-    health.refreshAuthorizationStatus()
-    var record: WorkoutRecord?
     do {
       guard
         try tracker.finish(save: { snapshot in
           let workout = try WorkoutRecord(snapshot: snapshot)
-          workout.needsHealthSync = !AppEnvironment.isUITest && autoSyncHealth && health.isConnected
-          modelContext.insert(workout)
-          try modelContext.save()
-          record = workout
-        }) != nil, let record
+          let sync = autoSyncHealth && !AppEnvironment.isUITest
+          try workout.save(in: modelContext, health: sync ? health : nil)
+        }) != nil
       else { return }
-
-      if record.needsHealthSync == true { health.sync(record, in: modelContext) }
       onWorkoutSaved()
     } catch {
       modelContext.rollback()
@@ -285,7 +230,6 @@ extension TrackView {
   private func discardWorkout() {
     impact(.light)
     tracker.discard()
-    recenterMap()
   }
 
   private func openLocationSettings() {
