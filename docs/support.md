@@ -4,10 +4,9 @@ title: trackme Support
 
 # trackme support
 
-_Last updated: December 13, 2026_
+_Last updated: December 19, 2026_
 
-trackme is built to keep walk and run tracking simple: start a workout, move,
-finish, and review your history.
+Use trackme to record walks and runs and review them in History.
 
 ## Getting Started
 
@@ -19,12 +18,16 @@ discard it. Saving requires at least 20 meters of recorded distance.
 After an interruption, a recording can restart automatically if the last
 checkpoint is at most 20 seconds old and precise location is available.
 Otherwise it opens paused at the checkpoint. Recent progress since that save
-may be missing. Resume starts a new segment. If your clock moved backward,
-check Date & Time in Settings before resuming. If recovery fails, choose Keep
-file and retry after unlocking your phone and checking available storage.
+may be missing. Resume starts a new segment. If the clock moves backward by
+more than five seconds during recording, trackme pauses and keeps the time
+already recorded. Check Date & Time in Settings before resuming. If recovery
+fails, choose Keep file and retry after unlocking your phone and checking
+available storage.
 
-History lists all saved workouts. The range picker changes the chart and
-totals. Open a workout to see the route or use its menu to delete it.
+History lists all saved workouts. Choose the last 7 days, the last 30 days,
+or this month and the previous two months to change the distance breakdown
+and totals. Open a workout to see the route. To delete it, tap the trash
+button at the top right and confirm.
 
 ## Apple Health
 

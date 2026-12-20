@@ -13,13 +13,13 @@ is required.
 6. To check background recording, lock the screen while walking. Unlock it,
    pause, then resume the workout.
 7. After 20 meters, tap Finish and Save workout. History opens after the local save.
-8. Open the workout to view its route and summary. The top-right menu can delete
-   it.
+8. Open the workout to view its route and summary. Tap the trash button at the
+   top right to see the deletion options.
 
 ## HealthKit
 
 With permission and auto-sync enabled, trackme adds completed workouts, distance,
-elevation gain, and routes to Apple Health after saving the workout on the device.
+routes and available elevation gain to Apple Health after saving on the device.
 Interrupted exports retry automatically when returning to the app or manually from
 History. trackme queries its own HealthKit records during sync, retry and deletion.
 It does not request read access to the user's broader Health data or use Health data
@@ -43,10 +43,10 @@ horizontal accuracy within 50 meters can anchor or continue a route segment.
 Recording uses Core Location distance with a 5–10 meter sampling interval
 based on horizontal accuracy. It ignores implausible jumps between measurements
 and does not require a speed reading. GPS drift or plausible jumps can
-still affect the measured distance. Pauses and gaps of more than 20 seconds
-between usable GPS measurements start new route segments so missing stretches
-are not added to distance. Delayed batches of continuous GPS measurements remain
-connected.
+still affect the measured distance. Resuming after any pause starts a new
+segment. Gaps longer than 20 seconds between usable GPS measurements also
+start new segments so missing stretches add no distance. Delayed batches of
+continuous GPS measurements remain connected.
 
 ## Payments
 

@@ -10,14 +10,13 @@ Use a walk and a run to check the following behaviors.
   History includes the locked stretch and excludes the distance covered while paused.
 - With at least nine saved workouts, open the oldest one. Change the chart
   range and verify that all workouts remain accessible.
-- With large accessibility text, verify Pause and Finish stay reachable.
+- With large accessibility text, verify Pause and Finish stay reachable and
+  History shows each period and distance without overlapping labels.
 
 ## GPS Accuracy and Recovery
 
-- Before starting, confirm Start becomes unavailable 5 seconds after the last accurate
-  location was measured, including when a cached location arrives late.
-- After finishing or discarding a workout, confirm Start becomes unavailable after five seconds if no new
-  location arrives.
+- Before and after a workout, confirm Start expires 5 seconds after the last
+  accurate fix was measured, even if the fix arrives late.
 - Before starting a workout, confirm a temporary location error disappears when
   an accurate fix enables Start.
 - Leave an active workout stationary for several minutes, including with the
@@ -29,8 +28,8 @@ Use a walk and a run to check the following behaviors.
   walking. With continuous GPS updates, confirm route and distance tracking
   continue from the existing anchor. After a GPS gap, confirm recording resumes
   in a new segment without adding distance across the gap.
-- Run through a brief patch of poor reception. Confirm distance resumes on
-  the first accurate fix and the route stays connected across a short gap.
+- Run through a brief patch of poor reception. Confirm the route stays
+  connected across a short gap and distance increases again as you move.
 - Interrupt updates for more than 20 seconds. Verify the next segment does
   not add distance across the gap. A shorter interruption can stay connected.
 - If GPS remains too inaccurate to record a route for more than 20 seconds,
@@ -38,20 +37,26 @@ Use a walk and a run to check the following behaviors.
 
 ## Permission Changes and Restoration
 
-- Pause a workout, turn off Location permission in Settings, and confirm Resume
-  is replaced by Settings. Restore permission and confirm Resume works.
+- Pause and move away, then reopen the app. Confirm the map centers on the
+  recorded endpoint. Pan and tap Recenter map to return to that endpoint.
+- While paused, turn off Location permission in Settings and confirm Resume
+  changes to Open Settings. Restore permission and confirm Resume works.
 - Turn off Precise Location and confirm the app points to Settings. Restore
   Precise Location and confirm the app can acquire a fix again.
 - Reopen a recording after a minute away with the process terminated.
   Verify that it is paused and the time away was excluded.
+- After standing still with GPS updates, interrupt the app and reopen it
+  within 20 seconds of a checkpoint. Verify recording continues, the distance
+  stays steady, and walking again adds distance.
 - Reopen the app with an unfinished workout and Location permission off. Confirm
   the workout is preserved and paused until permission is restored and Resume is
   tapped.
 
 ## Apple Health
 
-- With Sync new workouts on, confirm the walk appears in Apple Health after it saves in
-  History. Compare workout distance, elevation gain, and route in Fitness.
+- With Sync new workouts on, save a walk and a freshly recovered workout.
+  Check both in History and Apple Health. Compare distance, pauses, elevation
+  gain and route in Fitness.
 - Test both deletion options after complete and interrupted syncs. Local-only
   deletion should preserve the Health copy. Delete from both should remove
   the workout and any distance or routes already saved to Health.

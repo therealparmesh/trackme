@@ -9,8 +9,8 @@ accounts, feeds, or clutter.
 - Live 2D route tracking
 - Walk and run modes
 - Simple workout summaries
-- Full workout history with 7-day, 30-day and monthly distance charts
-- Optional Apple Health sync with per-workout retry
+- Full workout history with distance totals for 7 days, 30 days or 3 calendar months
+- Optional Apple Health sync with automatic and per-workout retries
 - On-device recovery for interrupted workouts
 
 ## Documentation
