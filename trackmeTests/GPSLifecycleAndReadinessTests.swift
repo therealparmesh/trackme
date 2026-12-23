@@ -298,4 +298,33 @@ extension GPSLifecycleAndReadinessTests {
     XCTAssertFalse(tracker.isReadyToStart)
     XCTAssertEqual(tracker.gpsStatus, .finding)
   }
+
+  func testReadinessExpiryReschedulesAcrossClockSlewAndStartExpiresStaleFix() async throws {
+    let clock = TestClock(Date(timeIntervalSince1970: 5_000))
+    let tracker = makeTracker(clock: clock)
+    tracker.processLocationUpdates(
+      [makeTestLocation(timestamp: clock.current.addingTimeInterval(-4.95))])
+    let expiryTask = try XCTUnwrap(tracker.readinessTask)
+
+    // Sleep past the initial 50 ms delay without advancing wall clock (simulating NTP slew).
+    try await Task.sleep(for: .milliseconds(150))
+    XCTAssertEqual(tracker.gpsStatus, .ready)
+    XCTAssertTrue(tracker.isReadyToStart)
+
+    clock.advance(by: 0.1)
+    await expiryTask.value
+    XCTAssertEqual(tracker.gpsStatus, .finding)
+    XCTAssertFalse(tracker.isReadyToStart)
+
+    // Tapping Start after the fix expires clears stale .ready state immediately.
+    tracker.processLocationUpdates([makeTestLocation(timestamp: clock.current)])
+    let staleTask = try XCTUnwrap(tracker.readinessTask)
+    clock.advance(by: 6)
+    tracker.start()
+    XCTAssertEqual(tracker.state, .idle)
+    XCTAssertEqual(tracker.gpsStatus, .finding)
+    XCTAssertNil(tracker.readinessTask)
+    await staleTask.value
+    XCTAssertTrue(staleTask.isCancelled)
+  }
 }

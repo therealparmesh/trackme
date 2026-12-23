@@ -212,18 +212,25 @@ extension LocationTracker {
   private func scheduleReadinessExpiry(for location: CLLocation) {
     readinessTask?.cancel()
     let expiresAt = GPSPointFilter.readyExpiration(for: location)
-    let delay = max(0, expiresAt.timeIntervalSince(now()))
     readinessTask = Task { [weak self] in
-      do {
-        try await Task.sleep(for: .seconds(delay))
-      } catch {
-        return
+      while !Task.isCancelled {
+        guard let remaining = self?.nextReadinessExpiryDelay(until: expiresAt) else { return }
+        do {
+          try await Task.sleep(for: .seconds(remaining))
+        } catch {
+          return
+        }
       }
-      guard !Task.isCancelled, let self, self.state == .idle,
-        self.gpsStatus == .ready, !self.hasRecentReadyFix
-      else { return }
-      self.gpsStatus = .finding
     }
+  }
+
+  private func nextReadinessExpiryDelay(until expiresAt: Date) -> TimeInterval? {
+    guard state == .idle, gpsStatus == .ready else { return nil }
+    if !hasRecentReadyFix {
+      gpsStatus = .finding
+      return nil
+    }
+    return max(0.05, expiresAt.timeIntervalSince(now()))
   }
 
   private func cancelReadinessExpiry() {

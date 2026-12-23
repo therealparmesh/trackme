@@ -6,33 +6,42 @@ import HealthKit
 @MainActor
 final class AsyncGate {
   private var isResumed = false
-  private var waitContinuation: CheckedContinuation<Void, Never>?
-  private var waiterEnteredContinuation: CheckedContinuation<Void, Never>?
+  private var waitContinuations: [CheckedContinuation<Void, Never>] = []
+  private var waiterEnteredContinuations: [CheckedContinuation<Void, Never>] = []
   private var isWaiting = false
 
   func wait() async {
     if isResumed { return }
     isWaiting = true
-    waiterEnteredContinuation?.resume()
-    waiterEnteredContinuation = nil
+    let entered = waiterEnteredContinuations
+    waiterEnteredContinuations.removeAll()
+    for continuation in entered {
+      continuation.resume()
+    }
     await withCheckedContinuation { continuation in
-      waitContinuation = continuation
+      waitContinuations.append(continuation)
     }
   }
 
   func waitUntilWaiting() async {
     if isWaiting || isResumed { return }
     await withCheckedContinuation { continuation in
-      waiterEnteredContinuation = continuation
+      waiterEnteredContinuations.append(continuation)
     }
   }
 
   func resume() {
     isResumed = true
-    waitContinuation?.resume()
-    waitContinuation = nil
-    waiterEnteredContinuation?.resume()
-    waiterEnteredContinuation = nil
+    let waiters = waitContinuations
+    waitContinuations.removeAll()
+    for continuation in waiters {
+      continuation.resume()
+    }
+    let entered = waiterEnteredContinuations
+    waiterEnteredContinuations.removeAll()
+    for continuation in entered {
+      continuation.resume()
+    }
   }
 }
 
@@ -48,8 +57,8 @@ final class FakeHealthStoreClient: HealthStoreClient {
   var saveFails = false
   var deletions: [HealthWorkoutReference] = []
   var deleteFails = false
-  var onAuthorizationStatus: ((HKSampleType) async -> HKAuthorizationStatus)?
-  var onSave: (() async throws -> Void)?
+  var onAuthorizationStatus: (@MainActor (HKSampleType) async -> HKAuthorizationStatus)?
+  var onSave: (@MainActor () async throws -> Void)?
 
   func authorizationStatus(for type: HKSampleType) async -> HKAuthorizationStatus {
     if let onAuthorizationStatus {

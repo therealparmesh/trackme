@@ -39,7 +39,6 @@ enum HealthSyncError: Error {
 final class HealthKitService {
   @ObservationIgnored private let client: HealthStoreClient
   @ObservationIgnored private var authorizationGeneration = 0
-  @ObservationIgnored private var completedAuthorizationGeneration = 0
   @ObservationIgnored private var activeRefresh: (generation: Int, task: Task<Void, Never>)?
 
   private(set) var writeAccess: Bool?
@@ -62,6 +61,7 @@ final class HealthKitService {
   }
 
   func refreshAuthorizationStatus() async {
+    guard !Task.isCancelled else { return }
     let generation = authorizationGeneration + 1
     authorizationGeneration = generation
     activeRefresh?.task.cancel()
@@ -75,7 +75,6 @@ final class HealthKitService {
       }
       let connected = await self.hasWriteAccess(for: generation)
       guard !Task.isCancelled, self.authorizationGeneration == generation else { return }
-      self.completedAuthorizationGeneration = generation
       if self.writeAccess != connected {
         self.writeAccess = connected
       }
@@ -85,20 +84,9 @@ final class HealthKitService {
     }
     activeRefresh = (generation, task)
 
-    await withTaskCancellationHandler {
-      await task.value
-      while !Task.isCancelled, let current = activeRefresh, current.generation > generation {
-        await current.task.value
-      }
-    } onCancel: {
-      Task { @MainActor [weak self] in
-        guard let self, self.activeRefresh?.generation == generation else { return }
-        task.cancel()
-      }
-    }
-
-    if !Task.isCancelled, completedAuthorizationGeneration < generation {
-      await refreshAuthorizationStatus()
+    await task.value
+    while !Task.isCancelled, let current = activeRefresh, current.generation > generation {
+      await current.task.value
     }
   }
 

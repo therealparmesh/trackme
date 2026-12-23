@@ -158,15 +158,22 @@ final class HealthKitAuthorizationTests: XCTestCase {
     let client = FakeHealthStoreClient()
     client.authorizationStatus = .sharingAuthorized
     let service = HealthKitService(client: client)
+    await service.refreshAuthorizationStatus()
+    XCTAssertTrue(service.isConnected)
 
     let firstGate = AsyncGate()
     let secondGate = AsyncGate()
     var calls = 0
+    client.authorizationStatus = .sharingDenied
     client.onAuthorizationStatus = { _ in
       calls += 1
-      if calls == 1 { await firstGate.wait() }
-      if calls == 2 { await secondGate.wait() }
-      return .sharingAuthorized
+      let call = calls
+      if call == 1 {
+        await firstGate.wait()
+      } else if call == 2 {
+        await secondGate.wait()
+      }
+      return client.authorizationStatus
     }
 
     let activeCaller = Task { await service.refreshAuthorizationStatus() }
@@ -177,12 +184,49 @@ final class HealthKitAuthorizationTests: XCTestCase {
 
     cancelledCaller.cancel()
     firstGate.resume()
+    await Task.yield()
+    XCTAssertFalse(service.hasCurrentAuthorization)
+
     secondGate.resume()
     await cancelledCaller.value
     await activeCaller.value
 
+    XCTAssertFalse(service.isConnected)
+    XCTAssertTrue(service.hasCurrentAuthorization)
+    XCTAssertEqual(calls, 2)
+  }
+
+  func testPreCancelledRefreshDoesNotDisruptInFlightRefresh() async {
+    let client = FakeHealthStoreClient()
+    client.authorizationStatus = .sharingAuthorized
+    let service = HealthKitService(client: client)
+
+    let gate = AsyncGate()
+    var calls = 0
+    client.onAuthorizationStatus = { _ in
+      calls += 1
+      if calls == 1 { await gate.wait() }
+      return .sharingAuthorized
+    }
+
+    let activeCaller = Task { await service.refreshAuthorizationStatus() }
+    await gate.waitUntilWaiting()
+
+    let cancelledBeforeRefresh = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      await service.refreshAuthorizationStatus()
+    }
+    await cancelledBeforeRefresh.value
+
+    XCTAssertFalse(service.hasCurrentAuthorization)
+    XCTAssertEqual(calls, 1)
+
+    gate.resume()
+    await activeCaller.value
+
     XCTAssertTrue(service.isConnected)
     XCTAssertTrue(service.hasCurrentAuthorization)
+    XCTAssertEqual(calls, 3)
   }
 
   func testSuspendedSyncBlocksDeleteAndRefreshesRevokedAuth() async throws {

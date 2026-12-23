@@ -22,7 +22,7 @@ struct LiveRouteMap: View {
           }
         }
 
-        if tracker.canRecordLocation && tracker.state != .paused && tracker.idleUpdatesEnabled {
+        if showsUserLocation {
           UserAnnotation(anchor: .center) { _ in
             ZStack {
               Circle()
@@ -55,7 +55,16 @@ struct LiveRouteMap: View {
         recenter()
       }
       .onChange(of: tracker.mapFocusLocation?.timestamp) {
-        if !camera.positionedByUser { recenter() }
+        syncCameraToFocus()
+      }
+      .onChange(of: showsUserLocation) { _, active in
+        if active {
+          if !camera.positionedByUser, tracker.mapFocusLocation != nil || camera == .automatic {
+            recenter()
+          }
+        } else if camera.followsUserLocation {
+          camera = .automatic
+        }
       }
     }
     .overlay(alignment: .topLeading) {
@@ -97,9 +106,25 @@ struct LiveRouteMap: View {
     }
   }
 
+  private var showsUserLocation: Bool {
+    tracker.canRecordLocation && tracker.state != .paused && tracker.idleUpdatesEnabled
+  }
+
+  private func syncCameraToFocus() {
+    guard !camera.positionedByUser else { return }
+    if tracker.mapFocusLocation != nil || showsUserLocation {
+      recenter()
+    } else if camera.followsUserLocation {
+      camera = .automatic
+    }
+  }
+
   private func recenter() {
     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-      camera = RouteMapCamera.position(focusing: tracker.mapFocusLocation)
+      camera = RouteMapCamera.position(
+        focusing: tracker.mapFocusLocation,
+        followsUserLocation: showsUserLocation
+      )
     }
   }
 

@@ -2,6 +2,17 @@
   import CoreLocation
 
   extension AppEnvironment {
+    @MainActor
+    private static var remainingTestSaveFailures =
+      Int(ProcessInfo.processInfo.environment["TRACKME_TEST_SAVE_FAILURES"] ?? "") ?? 0
+
+    @MainActor
+    static func consumeTestSaveFailure() -> Bool {
+      guard isUITest, remainingTestSaveFailures > 0 else { return false }
+      remainingTestSaveFailures -= 1
+      return true
+    }
+
     // Launch through the same recovery path as a real interrupted workout.
     static func testDraftStore() throws -> FileActiveWorkoutDraftStore {
       let url = FileManager.default.temporaryDirectory.appendingPathComponent("UITestWorkout.json")

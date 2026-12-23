@@ -69,7 +69,7 @@ struct RootView: View {
       Button("Keep file", role: .cancel) {}
       Button("Discard recovery file", role: .destructive) {
         tracker.discard()
-        restore()
+        updateLocation()
       }
     } message: {
       Text(

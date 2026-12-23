@@ -6,6 +6,7 @@ final class WorkoutFlowTests: XCTestCase {
     continueAfterFailure = false
     let app = XCUIApplication()
     app.launchEnvironment["TRACKME_TEST_WORKOUT"] = "paused"
+    app.launchEnvironment["TRACKME_TEST_SAVE_FAILURES"] = "2"
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     app.launch()
 
@@ -19,6 +20,12 @@ final class WorkoutFlowTests: XCTestCase {
     app.alerts.buttons["Keep paused"].tap()
     finish.tap()
     app.buttons["Save workout"].tap()
+
+    let saveFailureAlert = app.alerts["Could not save workout"]
+    XCTAssertTrue(saveFailureAlert.waitForExistence(timeout: 5))
+    saveFailureAlert.buttons["Try again"].tap()
+    XCTAssertTrue(saveFailureAlert.waitForExistence(timeout: 5))
+    saveFailureAlert.buttons["Try again"].tap()
 
     let row = app.buttons["workout-row"].firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 5))

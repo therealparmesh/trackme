@@ -115,7 +115,10 @@ final class LocationTracker: NSObject, @preconcurrency CLLocationManagerDelegate
       requestLocationAccess()
       return
     }
-    guard isReadyToStart, let fix = lastReadyLocation else { return }
+    guard isReadyToStart, let fix = lastReadyLocation else {
+      expireIdleReadinessIfNeeded()
+      return
+    }
     stopTimers()
     clearSession()
     errorMessage = nil

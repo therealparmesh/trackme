@@ -14,7 +14,7 @@ struct TrackView: View {
   @AppStorage(AppPreferenceKey.hapticControls) private var hapticControls = true
   let retryRecovery: () -> Void
   let onWorkoutSaved: () -> Void
-  @State private var trackAlert: TrackAlert?
+  @State private var activeAlert: TrackAlert?
 
   var body: some View {
     Group {
@@ -47,13 +47,31 @@ struct TrackView: View {
     }
     .background(TokyoTheme.background.ignoresSafeArea())
     .toolbar(.hidden, for: .navigationBar)
-    .alert(item: $trackAlert, content: alert)
+    .alert(
+      activeAlert?.title ?? "",
+      isPresented: Binding(
+        get: { activeAlert != nil },
+        set: { if !$0 { activeAlert = nil } }
+      ),
+      presenting: activeAlert
+    ) { alert in
+      switch alert {
+      case .discard:
+        Button("Discard workout", role: .destructive, action: discardWorkout)
+        Button("Keep paused", role: .cancel) {}
+      case .saveFailure:
+        Button("Try again") { Task { saveWorkout() } }
+        Button("Keep paused", role: .cancel) {}
+      }
+    } message: { alert in
+      Text(alert.message)
+    }
     .confirmationDialog("Finish workout?", isPresented: $reviewing, titleVisibility: .visible) {
       if tracker.hasMeaningfulWorkout {
         Button("Save workout", action: saveWorkout)
       }
       if tracker.canRecordLocation { Button("Resume", action: togglePause) }
-      Button("Discard workout", role: .destructive) { trackAlert = .discard }
+      Button("Discard workout", role: .destructive) { activeAlert = .discard }
       Button("Stay paused", role: .cancel) {}
     } message: {
       Text(
@@ -215,6 +233,11 @@ extension TrackView {
     do {
       guard
         try tracker.finish(save: { snapshot in
+          #if DEBUG
+            if AppEnvironment.consumeTestSaveFailure() {
+              throw CocoaError(.fileWriteOutOfSpace)
+            }
+          #endif
           let workout = try WorkoutRecord(snapshot: snapshot)
           let sync = autoSyncHealth && !AppEnvironment.isUITest
           try workout.save(in: modelContext, health: sync ? health : nil)
@@ -223,7 +246,7 @@ extension TrackView {
       onWorkoutSaved()
     } catch {
       modelContext.rollback()
-      trackAlert = .saveFailure
+      activeAlert = .saveFailure
     }
   }
 
@@ -237,33 +260,27 @@ extension TrackView {
     openURL(url)
   }
 
-  private func alert(for alert: TrackAlert) -> Alert {
-    switch alert {
-    case .discard:
-      Alert(
-        title: Text("Discard this workout?"),
-        message: Text("The route and workout will be permanently removed."),
-        primaryButton: .cancel(Text("Keep paused")),
-        secondaryButton: .destructive(Text("Discard workout"), action: discardWorkout)
-      )
-    case .saveFailure:
-      Alert(
-        title: Text("Could not save workout"),
-        message: Text("Your workout is paused. Check available storage and try again."),
-        primaryButton: .default(Text("Try again"), action: saveWorkout),
-        secondaryButton: .cancel(Text("Keep paused"))
-      )
-    }
-  }
-
   private func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
     guard hapticControls else { return }
     UIImpactFeedbackGenerator(style: style).impactOccurred()
   }
 }
 
-private enum TrackAlert: String, Identifiable {
+private enum TrackAlert: Equatable {
   case discard
   case saveFailure
-  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .discard: "Discard this workout?"
+    case .saveFailure: "Could not save workout"
+    }
+  }
+
+  var message: String {
+    switch self {
+    case .discard: "The route and workout will be permanently removed."
+    case .saveFailure: "Your workout is paused. Check available storage and try again."
+    }
+  }
 }

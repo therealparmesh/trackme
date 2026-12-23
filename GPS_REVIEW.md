@@ -87,8 +87,8 @@ batches, elevation smoothing/hysteresis, permissions, idle readiness expiry, clo
 rollbacks, file recovery, Apple Health sample preparation, map camera framing,
 calendar boundaries and SwiftData migration. A fake Health store exercises
 authorization, retries and deletion. The UI test covers Settings, returning
-to Track, canceling a discard, saving, opening History detail, canceling a
-deletion and then confirming it.
+to Track, canceling a discard, retrying save failures, saving, opening History
+detail, canceling a deletion and then confirming it.
 
 Outdoor GPS accuracy and live physical-device HealthKit behavior still require real-world
 testing via TestFlight.

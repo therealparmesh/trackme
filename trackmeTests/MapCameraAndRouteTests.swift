@@ -53,6 +53,10 @@ final class MapCameraAndRouteTests: XCTestCase {
     let fallback = RouteMapCamera.position(focusing: nil)
     XCTAssertTrue(fallback.followsUserLocation)
     XCTAssertFalse(fallback.followsUserHeading)
+
+    let inactive = RouteMapCamera.position(focusing: nil, followsUserLocation: false)
+    XCTAssertEqual(inactive, .automatic)
+    XCTAssertFalse(inactive.followsUserLocation)
   }
 
   private func routePoint(
