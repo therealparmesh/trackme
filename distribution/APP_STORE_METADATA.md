@@ -5,8 +5,8 @@
 - App Store name: trackme: walk & run
 - On-device name: trackme
 - Bundle ID: com.parmscript.trackme
-- Version: 1.0.13
-- Build: 32
+- Version: 1.0.14
+- Build: 34
 - Primary category: Health & Fitness
 - Subtitle: Walk and run tracker
 
@@ -34,10 +34,11 @@ trackme keeps the experience focused:
 
 ## What's New
 
-Apple Health sync now stays accurate when permissions change as you return to
-the app or save a workout. Failed sync retries also refresh your Apple Health
-connection status immediately, and History shows clearer status while Apple
-Health finishes checking on launch.
+Improved GPS readiness handling before starting a workout so the Start button
+stays accurate as location fixes refresh. The live map also avoids unnecessary
+location tracking while paused or away from Track, workout save retries and
+recovery cleanup work more reliably, and Apple Health status checks are more
+consistent.
 
 ## Keywords
 
